@@ -1,0 +1,150 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 98%;
+    --foreground: 0 0% 8%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 8%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 8%;
+
+    --primary: 0 0% 8%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 0 0% 94%;
+    --secondary-foreground: 0 0% 12%;
+
+    --muted: 0 0% 94%;
+    --muted-foreground: 0 0% 42%;
+
+    --accent: 0 0% 25%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 0 0% 87%;
+    --input: 0 0% 82%;
+    --ring: 0 0% 12%;
+
+    --radius: 1.25rem;
+
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 0 0% 8%;
+    --sidebar-primary: 0 0% 8%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 0 0% 94%;
+    --sidebar-accent-foreground: 0 0% 12%;
+    --sidebar-border: 0 0% 87%;
+    --sidebar-ring: 0 0% 12%;
+
+    --xp: 45 90% 55%;
+    --health: 0 70% 55%;
+    --energy: 200 80% 55%;
+    --glow-primary: 0 0% 0% / 0;
+  }
+
+  :root.light {
+    --background: 0 0% 98%;
+    --foreground: 0 0% 8%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 8%;
+    --primary: 0 0% 8%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 94%;
+    --secondary-foreground: 0 0% 12%;
+    --muted: 0 0% 94%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 0 0% 25%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 68% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 87%;
+    --input: 0 0% 82%;
+    --ring: 0 0% 12%;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 0 0% 8%;
+    --sidebar-primary: 0 0% 8%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 0 0% 94%;
+    --sidebar-accent-foreground: 0 0% 12%;
+    --sidebar-border: 0 0% 87%;
+    --sidebar-ring: 0 0% 12%;
+    --xp: 0 0% 25%;
+    --health: 0 68% 46%;
+    --energy: 200 75% 42%;
+    color-scheme: light;
+  }
+
+  :root.dark {
+    --background: 0 0% 5%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 9%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 6%;
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 0 0% 91%;
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 78%;
+    --accent-foreground: 0 0% 6%;
+    --border: 0 0% 19%;
+    --input: 0 0% 24%;
+    --ring: 0 0% 90%;
+    --sidebar-background: 0 0% 5%;
+    --sidebar-foreground: 0 0% 96%;
+    --sidebar-primary: 0 0% 96%;
+    --sidebar-primary-foreground: 0 0% 6%;
+    --sidebar-accent: 0 0% 14%;
+    --sidebar-accent-foreground: 0 0% 91%;
+    --sidebar-border: 0 0% 19%;
+    --sidebar-ring: 0 0% 90%;
+    color-scheme: dark;
+  }
+
+  :root:not(.light):not(.dark) { color-scheme: light; }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-width: 320px;
+  }
+
+  :root.light body {
+    background-image: radial-gradient(ellipse at 50% -15%, hsl(0 0% 100%), transparent 58%);
+  }
+}
+
+@layer utilities {
+  .glow-primary {
+    box-shadow: 0 5px 16px hsl(0 0% 0% / 0.08);
+  }
+  .card-shadow {
+    box-shadow: 0 8px 28px hsl(0 0% 0% / 0.055), 0 1px 2px hsl(0 0% 0% / 0.035);
+  }
+  .stat-glow-green {
+    box-shadow: 0 0 16px hsl(145 70% 50% / 0.15);
+  }
+  .stat-glow-orange {
+    box-shadow: 0 0 16px hsl(30 90% 55% / 0.15);
+  }
+  .stat-glow-blue {
+    box-shadow: 0 0 16px hsl(200 80% 55% / 0.15);
+  }
+  .stat-glow-purple {
+    box-shadow: 0 0 16px hsl(270 60% 60% / 0.15);
+  }
+}

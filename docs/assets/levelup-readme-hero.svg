@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="48" y1="22" x2="1150" y2="620" gradientUnits="userSpaceOnUse"><stop stop-color="#17191B"/><stop offset="1" stop-color="#080909"/></linearGradient>
+    <linearGradient id="lime" x1="720" y1="70" x2="1100" y2="560" gradientUnits="userSpaceOnUse"><stop stop-color="#D8FF73"/><stop offset="1" stop-color="#85D64A"/></linearGradient>
+    <linearGradient id="panel" x1="620" y1="150" x2="1120" y2="540" gradientUnits="userSpaceOnUse"><stop stop-color="#222527"/><stop offset="1" stop-color="#131516"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" stroke="#FFFFFF" stroke-opacity=".035"/></pattern>
+    <filter id="shadow" x="585" y="108" width="570" height="462" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="1200" height="620" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="620" rx="28" fill="url(#grid)"/>
+  <circle cx="1028" cy="55" r="200" fill="#B9F76B" fill-opacity=".07"/>
+  <path d="M0 528C169 484 232 570 406 535C534 509 570 450 688 470V620H0V528Z" fill="#B9F76B" fill-opacity=".035"/>
+  <rect x="72" y="72" width="42" height="42" rx="13" fill="url(#lime)"/>
+  <path d="M84 85h6v16h-6zm10-5h6v21h-6zm10 9h6v12h-6z" fill="#101211"/>
+  <text x="128" y="103" fill="#F6F7F4" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" letter-spacing="2">LEVELUP</text>
+  <rect x="72" y="168" width="235" height="34" rx="17" fill="#B9F76B" fill-opacity=".11" stroke="#B9F76B" stroke-opacity=".36"/>
+  <circle cx="91" cy="185" r="4" fill="#C9FA78"/>
+  <text x="105" y="190" fill="#D4FF91" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="1.4">OFFLINE-FIRST FITNESS</text>
+  <text x="70" y="281" fill="#F6F7F4" font-family="Inter,Arial,sans-serif" font-size="70" font-weight="800" letter-spacing="-3">Train with</text>
+  <text x="70" y="361" fill="url(#lime)" font-family="Inter,Arial,sans-serif" font-size="70" font-weight="800" letter-spacing="-3">a smarter plan.</text>
+  <text x="74" y="414" fill="#B8BDB8" font-family="Inter,Arial,sans-serif" font-size="19">Workouts, nutrition, progress, and a private</text>
+  <text x="74" y="442" fill="#B8BDB8" font-family="Inter,Arial,sans-serif" font-size="19">on-device coach—all in one beginner-friendly app.</text>
+  <rect x="73" y="493" width="149" height="40" rx="20" fill="#F5F7F2"/>
+  <text x="99" y="519" fill="#151716" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">GYM + HOME</text>
+  <rect x="234" y="493" width="160" height="40" rx="20" fill="#202322" stroke="#414744"/>
+  <text x="257" y="519" fill="#F1F4EE" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">LOCAL BY DEFAULT</text>
+  <rect x="621" y="145" width="492" height="390" rx="26" fill="#B9F76B" fill-opacity=".15" filter="url(#shadow)"/>
+  <rect x="610" y="130" width="500" height="390" rx="25" fill="url(#panel)" stroke="#444A45"/>
+  <text x="642" y="172" fill="#F2F4EF" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">YOUR WEEK</text>
+  <text x="642" y="201" fill="#9BA29B" font-family="Inter,Arial,sans-serif" font-size="12">A plan that leaves room for recovery</text>
+  <rect x="642" y="222" width="436" height="55" rx="13" fill="#292E2B"/>
+  <rect x="654" y="234" width="32" height="31" rx="9" fill="#B9F76B"/>
+  <text x="662" y="254" fill="#141714" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="800">M</text>
+  <text x="700" y="245" fill="#F5F6F3" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">Full body A</text>
+  <text x="700" y="263" fill="#A8AFA8" font-family="Inter,Arial,sans-serif" font-size="11">Gym · beginner plan</text>
+  <text x="1042" y="254" text-anchor="end" fill="#D4FF91" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700">TODAY</text>
+  <rect x="642" y="287" width="436" height="55" rx="13" fill="#1B1F1D" stroke="#303632"/>
+  <rect x="654" y="299" width="32" height="31" rx="9" fill="#303632"/>
+  <text x="664" y="319" fill="#B9C0B9" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="800">T</text>
+  <text x="700" y="310" fill="#E2E5E0" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">Rest &amp; recovery</text>
+  <text x="700" y="328" fill="#9BA29B" font-family="Inter,Arial,sans-serif" font-size="11">Recovery is part of the plan</text>
+  <rect x="642" y="352" width="436" height="55" rx="13" fill="#292E2B"/>
+  <rect x="654" y="364" width="32" height="31" rx="9" fill="#B9F76B" fill-opacity=".88"/>
+  <text x="662" y="384" fill="#141714" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="800">W</text>
+  <text x="700" y="375" fill="#F5F6F3" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="700">Full body B</text>
+  <text x="700" y="393" fill="#A8AFA8" font-family="Inter,Arial,sans-serif" font-size="11">Choose a comfortable effort</text>
+  <text x="642" y="442" fill="#D9DED8" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1">DAILY FUEL</text>
+  <text x="1077" y="442" text-anchor="end" fill="#9BA29B" font-family="Inter,Arial,sans-serif" font-size="11">ESTIMATES FROM YOUR LOGS</text>
+  <rect x="642" y="456" width="436" height="9" rx="4.5" fill="#343A36"/>
+  <rect x="642" y="456" width="264" height="9" rx="4.5" fill="url(#lime)"/>
+  <text x="642" y="491" fill="#B9F76B" font-family="Inter,Arial,sans-serif" font-size="11" font-weight="700">PROTEIN</text>
+  <text x="710" y="491" fill="#E8EBE6" font-family="Inter,Arial,sans-serif" font-size="11">Food + logged supplement label</text>
+</svg>

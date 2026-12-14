@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "LevelUp System — Personal Growth",
+  "short_name": "LevelUp",
+  "description": "An offline-first personal growth system for habits, training, nutrition, learning, and more.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101219",
+  "theme_color": "#101219",
+  "icons": [
+    { "src": "/levelup-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/levelup-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

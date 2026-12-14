@@ -1,0 +1,12 @@
+Bundled on-device language model
+
+File: qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm
+Model: Qwen3-0.6B INT4, no-think LiteRT-LM conversion
+Source: https://huggingface.co/litert-community/Qwen3-0.6B-int4
+Pinned source revision: 6aa2daf8aba4aa456797fb8040b36a3948bcfda7
+SHA-256: 2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139
+License: Apache License 2.0 (see LICENSE-2.0.txt)
+
+This LiteRT-LM conversion is derived from Qwen/Qwen3-0.6B. The model weights are
+provided for optional on-device coaching; the app's deterministic offline coach
+remains available without enabling this model.

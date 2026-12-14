@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LevelUp System</string>
+    <string name="title_activity_main">LevelUp System</string>
+    <string name="package_name">com.levelup.growth</string>
+    <string name="custom_url_scheme">com.levelup.growth</string>
+</resources>
