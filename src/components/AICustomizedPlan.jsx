@@ -18,7 +18,6 @@ const AICustomizedPlan = ({ workoutMode, trainingDays, onStartPlan }) => {
     const profileContext = auth.profile;
     const plan = useMemo(() => {
         return getExercisesForGoal(goal, level, workoutMode, refreshKey);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [goal, level, workoutMode, refreshKey]);
     const totalXP = plan.reduce((a, p) => a + p.xp, 0);
     const aiTip = useMemo(() => {

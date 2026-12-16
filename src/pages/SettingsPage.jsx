@@ -18,7 +18,7 @@ const SettingsPage = () => {
     const [modelPath, setModelPath] = useState(getOnDeviceModelPath);
     const [modelEnabled, setModelEnabled] = useState(isOnDeviceCoachEnabled);
     const [downloadProgress, setDownloadProgress] = useState(null);
-    const [healthConnected, setHealthConnected] = useState(() => !!wearableConnectionDB.get());
+    const [healthConnected] = useState(() => !!wearableConnectionDB.get());
     const isAndroid = Capacitor.getPlatform() === "android";
     const isWebVersion = Capacitor.getPlatform() === "web";
     const selectTheme = (next) => {
@@ -63,18 +63,29 @@ const SettingsPage = () => {
         setModelEnabled(next);
     };
     const exportBackup = () => {
-        const blob = new Blob([JSON.stringify(createLocalBackup(), null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `levelup-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        link.click();
-        URL.revokeObjectURL(url);
-        setMessage("Backup downloaded to this device.");
+        try {
+            const blob = new Blob([JSON.stringify(createLocalBackup(), null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `levelup-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+            setMessage("Backup downloaded to this device.");
+        }
+        catch (error) {
+            setMessage(error instanceof Error ? error.message : "Could not create this backup.");
+        }
     };
     const importBackup = async (file) => {
         if (!file)
             return;
+        if (file.size > 10 * 1024 * 1024) {
+            setMessage("This backup is larger than 10 MB and cannot be imported safely.");
+            if (inputRef.current)
+                inputRef.current.value = "";
+            return;
+        }
         if (!window.confirm("Importing a backup replaces the app’s local data on this device. Continue?")) {
             if (inputRef.current)
                 inputRef.current.value = "";

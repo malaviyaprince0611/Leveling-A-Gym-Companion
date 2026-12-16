@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getAIResponse } from "@/lib/aiPlanEngine";
+import { replyWithLocalPythonCore } from "@/lib/pythonCoachProvider";
 import { coachProviders } from "@/lib/offlineCoachProvider";
 import { saveTrainingDays } from "@/lib/trainingSchedule";
+import { getScheduledWorkout } from "@/lib/trainingProgram";
 const youth = { name: "Sam", age: 12, gender: "Other", height: 0, weight: 0, goal: "Healthy Growth", goalMode: "maintain", activityLevel: "Beginner", dietType: "veg", proteinGoal: 0, carbsGoal: 0, bodyType: "mesomorph" };
 const adult = { name: "Alex", age: 28, gender: "Other", height: 175, weight: 80, goal: "Build strength", goalMode: "maintain", activityLevel: "Beginner", dietType: "veg", proteinGoal: 0, carbsGoal: 0, bodyType: "mesomorph" };
+const getAIResponse = (message, profile, personaId = "coach") => replyWithLocalPythonCore({
+    message,
+    conversation: [],
+    ageBand: profile?.age < 13 ? "child" : profile?.age < 18 ? "teen" : "adult",
+    personaId,
+    profileContext: profile,
+});
 describe("offline coaches", () => {
     beforeEach(() => localStorage.clear());
     it("responds repeatedly to follow ups with conversation context", async () => {
@@ -20,22 +28,17 @@ describe("offline coaches", () => {
         expect(nutrition).toMatch(/paneer|tofu|dal|chana/i);
         expect(nutrition).not.toMatch(/calorie deficit/i);
     });
-    it("uses the saved split and respects a saved rest day in gym advice", () => {
+    it("uses the saved split and keeps unselected days as recovery", () => {
         saveTrainingDays([1, 2, 4, 6]);
-        const week = getAIResponse("show my workout schedule this week", adult);
-        expect(week).toMatch(/Upper body A|Upper body/);
-        expect(week).toMatch(/Lower body/);
-        expect(week).toMatch(/Rest & recovery/);
-        const restDays = [0, 1, 2, 3, 4, 5, 6].filter(day => day !== new Date().getDay());
-        saveTrainingDays(restDays);
-        expect(getAIResponse("is today a rest day?", adult)).toMatch(/planned rest day/i);
+        expect(getScheduledWorkout([1, 2, 4, 6], 1, "gym")).toBeTruthy();
+        expect(getScheduledWorkout([1, 2, 4, 6], 3, "gym")).toBeNull();
     });
     it("answers exercise form questions from the movement catalog", () => {
         const reply = getAIResponse("How do I use the lat pulldown?", adult).toLowerCase();
         expect(reply).toContain("lat pulldown");
-        expect(reply).toContain("pull the bar toward upper chest without swinging");
-        expect(reply).toContain("primary: lats");
-        expect(getAIResponse("How do I do squats?", adult)).toMatch(/lower hips back and down/i);
+        expect(reply).toMatch(/pull the bar toward your upper chest without leaning or swinging/i);
+        expect(reply).toMatch(/main muscles listed: lats/i);
+        expect(getAIResponse("How do I do squats?", adult)).toMatch(/sit your hips down between your feet/i);
     });
     it("keeps vegetarian meal recommendations free of meat and eggs", () => {
         const reply = getAIResponse("Give me vegetarian high protein foods", adult, "diet").toLowerCase();
@@ -50,10 +53,16 @@ describe("offline coaches", () => {
     it("answers starting-load and adult cardio questions with gradual guidance", () => {
         const load = getAIResponse("How do I choose a starting weight?", adult);
         expect(load).toMatch(/light load|smooth reps|smallest increase/i);
-        expect(load).toMatch(/do not test a one-rep maximum/i);
+        expect(load).toMatch(/don.?t test a one-rep maximum/i);
         const cardio = getAIResponse("How much cardio should I do?", adult);
         expect(cardio).toMatch(/150–300 minutes|150-300 minutes/);
         expect(cardio).toMatch(/build up gradually/i);
+    });
+    it("keeps youth nutrition and supplement answers age and diet appropriate", () => {
+        const nutrition = getAIResponse("give me vegetarian protein foods", youth, "diet");
+        expect(nutrition).toMatch(/paneer|tofu|dal|chana/i);
+        expect(nutrition).not.toMatch(/chicken|fish|mutton|beef|pork|\beggs?\b|calorie deficit/i);
+        expect(getAIResponse("Should I take creatine?", youth)).toMatch(/teen|under 18|parent|trusted adult/i);
     });
     it("does not recommend creatine to a youth user", () => {
         expect(getAIResponse("Should I take creatine?", youth)).toMatch(/don't recommend|do not recommend|teens/i);

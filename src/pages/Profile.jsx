@@ -48,7 +48,7 @@ const Profile = () => {
         setGoal(profileGoalLabel(profile?.goal, profile?.age));
         setDiet(profile?.dietType || "nonveg");
         setGoalMode(profile?.goalMode || "maintain");
-    }, [profile?.goal, profile?.dietType, profile?.goalMode]);
+    }, [profile?.goal, profile?.dietType, profile?.goalMode, profile?.age]);
     const savePreferences = () => {
         auth.updateProfile({ goal, dietType: diet, goalMode });
         setSaved(true);

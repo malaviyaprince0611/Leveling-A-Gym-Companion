@@ -1,3 +1,5 @@
+import { runPythonCore } from "@/lib/pythonRuntime";
+
 /**
  * Unified Local Database Layer
  * All app data persists in localStorage with structured keys and versioning.
@@ -130,10 +132,7 @@ export const supplementDB = {
     },
 };
 export function getSupplementTotals(date) {
-    return supplementDB.getByDate(date).filter(item => item.taken).reduce((totals, item) => ({
-        proteinGrams: totals.proteinGrams + (item.category === "protein" ? item.proteinGrams || 0 : 0),
-        creatineGrams: totals.creatineGrams + (item.category === "creatine" ? item.creatineGrams || 0 : 0),
-    }), { proteinGrams: 0, creatineGrams: 0 });
+    return runPythonCore("supplementTotals", { entries: supplementDB.getAll(), day: date });
 }
 export const transformDB = {
     getAll: () => getItem("transform_photos", []),
@@ -272,12 +271,9 @@ const readGrowthStore = () => {
         ? { version: 1, goals: Array.isArray(stored.goals) ? stored.goals : [], completions: Array.isArray(stored.completions) ? stored.completions : [] }
         : emptyGrowthStore;
 };
-const localDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 export const getQuestPeriod = (cadence, date = new Date()) => {
-    if (cadence === "daily")
-        return localDateKey(date);
-    const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7));
-    return `week-${localDateKey(monday)}`;
+    const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return runPythonCore("questPeriod", { cadence, today });
 };
 export const growthDB = {
     getState: readGrowthStore,
@@ -345,18 +341,30 @@ const DEVICE_LOCAL_BACKUP_KEYS = new Set([
     "web_qwen_model_ready_v1",
     "coach_runtime_status_v1",
 ]);
+const APP_STORAGE_KEYS = new Set([
+    "auth_logged_in", "auth_onboarded", "user_profile", "xp_state_v2", "app_theme", "measurement_system",
+    "gym_workouts", "workout_mode", "training_schedule_saved_v1", "nutrition_foods", "daily_missions",
+    "daily_habit_rewards", "transformation_photos", "supplements_v2", "wearable_stats_v1",
+    "training_days_v1", "training_focus_by_day_v1",
+    ...DEVICE_LOCAL_BACKUP_KEYS,
+]);
+const MAX_BACKUP_CHARACTERS = 10 * 1024 * 1024;
+const isAppStorageKey = key => key.startsWith(DB_PREFIX) || APP_STORAGE_KEYS.has(key);
 export const createLocalBackup = () => {
     const entries = {};
     for (let index = 0; index < localStorage.length; index += 1) {
         const key = localStorage.key(index);
-        // Model paths, browser caches, and last-provider diagnostics are installation-specific.
-        if (key && !DEVICE_LOCAL_BACKUP_KEYS.has(key)) {
+        // Export only app-owned records; never copy other apps' same-origin keys.
+        if (key && isAppStorageKey(key) && !DEVICE_LOCAL_BACKUP_KEYS.has(key)) {
             const value = localStorage.getItem(key);
             if (value !== null)
                 entries[key] = value;
         }
     }
-    return { appId: "leveling-a-habit-tracker", schemaVersion: 1, exportedAt: new Date().toISOString(), entries };
+    const backup = { appId: "leveling-a-habit-tracker", schemaVersion: 1, exportedAt: new Date().toISOString(), entries };
+    if (JSON.stringify(backup).length > MAX_BACKUP_CHARACTERS)
+        throw new Error("This backup is too large. Remove some stored photos and try again.");
+    return backup;
 };
 export const restoreLocalBackup = (backup) => {
     if (!backup || typeof backup !== "object")
@@ -365,27 +373,27 @@ export const restoreLocalBackup = (backup) => {
     if (value.appId !== "leveling-a-habit-tracker" || value.schemaVersion !== 1 || !value.entries || typeof value.entries !== "object" || Array.isArray(value.entries)) {
         throw new Error("This backup is not compatible with this app version.");
     }
+    if (Object.entries(value.entries).reduce((total, [key, item]) => total + key.length + (typeof item === "string" ? item.length : 0), 0) > MAX_BACKUP_CHARACTERS)
+        throw new Error("This backup is too large to import safely.");
     const entries = Object.entries(value.entries).filter(([key]) => !DEVICE_LOCAL_BACKUP_KEYS.has(key));
-    if (entries.some(([key, item]) => !key || typeof item !== "string"))
+    if (entries.some(([key, item]) => !key || !isAppStorageKey(key) || typeof item !== "string"))
         throw new Error("The backup contains an invalid data entry.");
     const previous = {};
-    const deviceLocal = {};
     for (let index = 0; index < localStorage.length; index += 1) {
         const key = localStorage.key(index);
-        if (key) {
-            const item = localStorage.getItem(key) || "";
-            previous[key] = item;
-            if (DEVICE_LOCAL_BACKUP_KEYS.has(key))
-                deviceLocal[key] = item;
-        }
+        if (key && isAppStorageKey(key) && !DEVICE_LOCAL_BACKUP_KEYS.has(key))
+            previous[key] = localStorage.getItem(key) || "";
     }
     try {
-        localStorage.clear();
+        Object.keys(previous).forEach(key => localStorage.removeItem(key));
         entries.forEach(([key, item]) => localStorage.setItem(key, item));
-        Object.entries(deviceLocal).forEach(([key, item]) => localStorage.setItem(key, item));
     }
     catch (error) {
-        localStorage.clear();
+        for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+            const key = localStorage.key(index);
+            if (key && isAppStorageKey(key) && !DEVICE_LOCAL_BACKUP_KEYS.has(key))
+                localStorage.removeItem(key);
+        }
         Object.entries(previous).forEach(([key, item]) => localStorage.setItem(key, item));
         throw error;
     }

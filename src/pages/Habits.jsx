@@ -23,7 +23,6 @@ const calendarDays = Array.from({ length: 14 }, (_, i) => {
     d.setDate(today.getDate() - 7 + i);
     return d;
 });
-const tabLabels = ["Good", "Bad", "To-Do", "Archived"];
 const templateTabs = ["Good", "Health", "Bad", "To-Do", "Archived"];
 const timeSlots = [
     "5:00 AM", "5:30 AM", "6:00 AM", "6:30 AM", "7:00 AM", "7:30 AM",

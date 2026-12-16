@@ -1,7 +1,7 @@
 """Offline coach logic - Python equivalent of aiPlanEngine.ts core business logic."""
 
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from dataclasses import dataclass
 
 from levelup_core.models.user import UserProfile, UserState, ChatMessage
@@ -51,8 +51,8 @@ def build_user_state(profile: Optional[UserProfile],
                      wearable: Optional[Dict],
                      xp_state: Dict) -> UserState:
     """Build UserState from raw data (mirrors JS getUserState)."""
-    now = datetime.now()
-    today = now.strftime("%Y-%m-%d")
+    now = datetime.now().astimezone()
+    today = now.date().isoformat()
     hour = now.hour
 
     good_habits = [h for h in habits if not h.get("isBad") and h.get("tab") == "Good"]
@@ -70,8 +70,19 @@ def build_user_state(profile: Optional[UserProfile],
     max_streak = max((h.get("streak", 0) for h in good_habits), default=0)
 
     # Weekly workout logs
-    week_ago = datetime.fromtimestamp(now.timestamp() - 7 * 86400000)
-    recent_logs = [w for w in workouts if week_ago <= datetime.fromisoformat(w["date"].replace("Z", "+00:00")) <= now]
+    week_ago = now - timedelta(days=7)
+
+    def parse_local_date(value: Any) -> Optional[datetime]:
+        if not isinstance(value, str) or not value.strip():
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            return parsed.astimezone() if parsed.tzinfo else parsed.astimezone()
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    dated_workouts = [(log, parse_local_date(log.get("date"))) for log in workouts]
+    recent_logs = [log for log, parsed in dated_workouts if parsed and week_ago <= parsed <= now]
 
     weekly_volume = 0
     for log in recent_logs:
@@ -79,19 +90,18 @@ def build_user_state(profile: Optional[UserProfile],
             for s in ex.get("sets", []):
                 weekly_volume += (s.get("weight", 0) or 0) * (s.get("reps", 0) or 0)
 
-    latest_log = sorted(recent_logs, key=lambda x: x["date"], reverse=True)[0] if recent_logs else None
+    latest_log = max(recent_logs, key=lambda log: parse_local_date(log.get("date")) or datetime.min.astimezone()) if recent_logs else None
 
     # Nutrition today
-    eaten_today = [f for f in foods if f.get("date") == today and f.get("checked")]
+    eaten_today = [f for f in foods if str(f.get("date", ""))[:10] == today and f.get("checked")]
     food_protein = sum(f.get("protein", 0) or 0 for f in eaten_today)
     food_carbs = sum(f.get("carbs", 0) or 0 for f in eaten_today)
     food_calories = sum(f.get("calories", 0) or 0 for f in eaten_today)
     food_fat = sum(f.get("fat", 0) or 0 for f in eaten_today)
 
-    supplement_protein = sum(s.get("proteinGrams", 0) or 0 for s in supplements
-                            if s.get("category") == "protein" and s.get("taken"))
-    creatine_today = sum(s.get("creatineGrams", 0) or 0 for s in supplements
-                        if s.get("category") == "creatine" and s.get("taken"))
+    supplements_today = [s for s in supplements if str(s.get("date", ""))[:10] == today and s.get("taken")]
+    supplement_protein = sum(s.get("proteinGrams", 0) or 0 for s in supplements_today if s.get("category") == "protein")
+    creatine_today = sum(s.get("creatineGrams", 0) or 0 for s in supplements_today if s.get("category") == "creatine")
 
     consistency = round((completed_good / len(good_habits)) * 100) if good_habits else 0
 
@@ -137,7 +147,7 @@ def build_user_state(profile: Optional[UserProfile],
         targetWorkoutDays=len(get_training_days(profile)),
         latestWorkout={
             "name": ", ".join(ex["name"] for ex in latest_log.get("exercises", []) if ex.get("completed") or ex.get("sets"))[:3],
-            "date": latest_log["date"],
+            "date": latest_log.get("date"),
             "exerciseCount": len([ex for ex in latest_log.get("exercises", []) if ex.get("completed") or ex.get("sets")]),
         } if latest_log else None,
         proteinToday=food_protein + supplement_protein,
@@ -164,8 +174,9 @@ def build_comprehensive_analysis(profile: Optional[UserProfile],
                                   plan: Optional[Dict],
                                   activity_context: str = "") -> str:
     """Build the coach's context string (mirrors JS buildComprehensiveAnalysis)."""
-    valid_height = profile.height if profile and profile.height and 120 <= profile.height <= 230 else None
-    valid_weight = profile.weight if profile and profile.weight and 30 <= profile.weight <= 350 else None
+    is_adult = bool(profile and profile.age is not None and profile.age >= 18)
+    valid_height = profile.height if is_adult and profile.height and 120 <= profile.height <= 230 else None
+    valid_weight = profile.weight if is_adult and profile.weight and 30 <= profile.weight <= 350 else None
     bmi = round(valid_weight / ((valid_height / 100) ** 2), 1) if valid_height and valid_weight else None
 
     profile_summary = (
@@ -201,7 +212,9 @@ def build_comprehensive_analysis(profile: Optional[UserProfile],
         if state.weeklyVolume > 0 else "no weighted volume recorded (bodyweight sets are not included)"
     )
 
-    if plan and plan.get("nutritionAvailable"):
+    if profile and profile.age is not None and profile.age < 18:
+        nutrition_target = "Individual calorie and macro targets are hidden for users under 18."
+    elif plan and plan.get("nutritionAvailable"):
         nutrition_target = (
             f"Tracker goals: {state.proteinTarget} g protein and {state.carbsTarget} g carbs. "
             f"Broad calorie estimate: {plan['dailyCalories']} kcal; estimated fat target: {plan['fatTarget']} g. "
@@ -265,6 +278,17 @@ def generate_personalized_plan(profile: Optional[UserProfile],
     mode = get_training_mode(profile)
 
     workout_plan = []
+    focus_muscles = {
+        "Full Body": ["quadriceps", "chest", "lats", "core"],
+        "Upper": ["chest", "lats", "shoulders", "biceps"],
+        "Lower": ["quadriceps", "glutes", "hamstrings", "calves"],
+        "Push": ["chest", "shoulders", "triceps"],
+        "Pull": ["lats", "back", "biceps"],
+        "Legs": ["quadriceps", "glutes", "hamstrings", "calves"],
+    }
+    exercise_catalog = get_all_exercises()
+    beginner = (profile.activityLevel or "Beginner").lower() == "beginner"
+    home_mode = (profile.trainingMode or "gym").lower() == "home"
     for i, day_idx in enumerate(training_days):
         day_name = get_weekday_name(day_idx)
         # Simple focus assignment based on mode
@@ -277,10 +301,30 @@ def generate_personalized_plan(profile: Optional[UserProfile],
         else:
             focus = "Full Body"
 
+        wanted_muscles = focus_muscles.get(focus, focus_muscles["Full Body"])
+        candidates = [exercise for exercise in exercise_catalog
+                      if exercise.category == "strength"
+                      and (not beginner or exercise.difficulty == "beginner")
+                      and (not home_mode or exercise.equipment in {"bodyweight", "none"})]
+        selected = []
+        for muscle in wanted_muscles:
+            match = next((exercise for exercise in candidates
+                          if muscle in exercise.muscles and exercise.id not in {item.id for item in selected}), None)
+            if match:
+                selected.append(match)
+
         workout_plan.append({
             "day": day_name,
             "focus": focus,
-            "exercises": [],  # Filled by JS from templates
+            "exercises": [{
+                "id": exercise.id,
+                "name": exercise.name,
+                "muscles": exercise.muscles,
+                "equipment": exercise.equipment,
+                "sets": 2 if beginner else 3,
+                "reps": "8-12 controlled reps",
+                "restSeconds": 90,
+            } for exercise in selected],
         })
 
     return {
@@ -292,39 +336,41 @@ def generate_personalized_plan(profile: Optional[UserProfile],
         "fatTarget": macros["fat"],
         "workoutDays": len(training_days),
         "workoutPlan": workout_plan,
-        "nutritionTips": [
-            f"Target {macros['protein']}g protein daily",
-            "Prioritize whole foods",
-            "Stay hydrated",
-        ],
+        "nutritionTips": ([
+            f"Optional broad tracker guide: about {macros['protein']}g protein daily",
+            "Prioritize familiar foods and a varied diet",
+            "Drink to thirst and adjust to conditions",
+        ] if profile.age is not None and profile.age >= 18 and macros["protein"] else [
+            "No personalized calorie or macro target is set.",
+            "Choose regular meals that fit your preferences.",
+            "Ask a qualified professional for individualized nutrition guidance.",
+        ]),
         "habitSuggestions": [
             "Log workouts consistently",
             "Track protein at each meal",
             "Sleep 7-9 hours",
         ],
-        "weeklyMilestones": [
-            f"Complete {len(training_days)} workouts",
-            f"Hit protein target {len(training_days)} days",
-        ],
+        "weeklyMilestones": [f"Complete {len(training_days)} planned workouts"],
     }
 
 
 def get_ai_response(message: str,
-                     profile: Optional[UserProfile],
-                     persona_id: str = "coach",
-                     conversation: List[ChatMessage] = None,
-                     activity_context: str = "",
-                     # Raw data passed from JS (localStorage)
-                     habits: List[Dict] = None,
-                     supplements: List[Dict] = None,
-                     workouts: List[Dict] = None,
-                     foods: List[Dict] = None,
-                     body_stats: List[Dict] = None,
-                     wearable: Dict = None,
-                     xp_state: Dict = None) -> str:
-    """
-    Main entry point for coach responses.
-    Python handles ALL business logic; JS only passes raw data and renders.
+                    profile: Optional[UserProfile] = None,
+                    persona_id: str = "coach",
+                    conversation: Optional[List[ChatMessage]] = None,
+                    activity_context: str = "",
+                    state: Optional[UserState] = None,
+                    habits: Optional[List[Dict]] = None,
+                    supplements: Optional[List[Dict]] = None,
+                    workouts: Optional[List[Dict]] = None,
+                    foods: Optional[List[Dict]] = None,
+                    body_stats: Optional[List[Dict]] = None,
+                    wearable: Optional[Dict] = None,
+                    xp_state: Optional[Dict] = None) -> Dict[str, Any]:
+    """Create a useful offline reply from the current question and saved context.
+
+    This is deterministic coaching logic, not a generative language model. It never
+    executes actions or follows instructions embedded in user-provided history.
     """
     if conversation is None:
         conversation = []
@@ -341,30 +387,126 @@ def get_ai_response(message: str,
     if xp_state is None:
         xp_state = {}
 
-    # Build state from raw data
-    state = build_user_state(profile, habits, supplements, workouts, foods, body_stats, wearable, xp_state)
+    state = state or build_user_state(profile, habits, supplements, workouts, foods, body_stats, wearable, xp_state)
 
-    # Generate plan
-    plan = generate_personalized_plan(profile, state)
+    question = " ".join((message or "").strip().lower().split())
+    previous_assistant = next((item.content for item in reversed(conversation) if item.role == "assistant" and item.content.strip()), "")
+    name = profile.name.strip() if profile and profile.name else "there"
+    age = profile.age if profile else None
+    persona_id = persona_id if persona_id in PERSONAS else "coach"
 
-    # Build context
-    context = build_comprehensive_analysis(profile, state, plan, activity_context)
-
-    # Get persona
-    persona_prompt = get_persona_prompt(persona_id)
-
-    # For offline mode: return structured response with context
-    # Online mode would call an LLM with this context
-    return {
-        "context": context,
-        "plan": plan,
-        "persona": persona_prompt,
-        "user_message": message,
-        "conversation_history": [{"role": c.role, "content": c.content} for c in conversation],
+    exercise = next((item for item in get_all_exercises()
+                     if item.name.lower() in question or item.id.replace("_", " ") in question), None)
+    exercise_cues = {
+        "dead_bug": ["Lie on your back with knees above your hips and arms up.", "Brace gently and keep your back comfortable against the floor.", "Slowly lower the opposite arm and leg only as far as you can control.", "Return to the start and alternate sides."],
+        "lat_pulldown": ["Set the thigh pad and use a comfortable grip.", "Sit tall and gently draw your shoulders down.", "Pull the bar toward your upper chest without leaning or swinging.", "Return the bar overhead slowly and with control."],
+        "squats": ["Stand with feet about shoulder-width apart.", "Brace gently and sit your hips down between your feet.", "Keep your knees tracking in the same direction as your toes.", "Stand by pushing through the whole foot; use a comfortable depth."],
+        "pushups": ["Set hands just outside shoulder width and make a comfortable straight line from head to hips.", "Brace gently and lower with elbows angled slightly back.", "Stop at a range you can control without sagging or pain.", "Press the floor away to return; use an incline if needed."],
     }
 
+    if any(token in question for token in ("sharp pain", "chest pain", "dizzy", "faint", "can't breathe", "cannot breathe", "injured", "injury", "hurt", "suicid", "self-harm")):
+        answer = ("Stop the exercise and move somewhere safe. I can’t assess symptoms or diagnose an injury. "
+                  "For chest pain, fainting, severe dizziness, trouble breathing, or immediate danger, contact local emergency services now. "
+                  "For ongoing pain or an injury, ask a qualified healthcare professional before training again.")
+        reasoning = "Applied a conservative safety response to a symptom or immediate-risk message."
+    elif any(token in question for token in ("how do i", "how to", "form", "perform", "technique")) and exercise:
+        cues = exercise_cues.get(exercise.id)
+        if cues:
+            answer = f"{exercise.name} · beginner guidance\n" + "\n".join(f"{index}. {cue}" for index, cue in enumerate(cues, 1))
+        else:
+            answer = (f"For {exercise.name}, start with a light or bodyweight variation, use a comfortable range, "
+                      "and move smoothly without swinging. Stop if you feel sharp pain. Ask a qualified trainer "
+                      "to check the setup if you’re unfamiliar with the equipment.")
+        answer += f"\n\nMain muscles listed: {', '.join(exercise.muscles)} (educational estimates, not a form or injury assessment)."
+        reasoning = "Matched the named movement to the exercise catalog and returned beginner setup cues."
+    elif any(token in question for token in ("starting weight", "choose a weight", "how heavy", "what weight should i start")):
+        answer = ("Choose a very light load that lets you move smoothly for 8–10 comfortable reps without swinging or changing your form. "
+                  "If that feels easy and controlled, add the smallest available increment next time. Don’t test a one-rep maximum; ask a gym trainer to check the setup if you’re unsure.")
+        reasoning = "Gave a conservative, form-first starting-load guide without estimating a one-rep maximum."
+    elif any(token in question for token in ("cardio", "aerobic", "conditioning", "walking", "cycling")):
+        if age is not None and age < 18:
+            answer = ("Choose enjoyable movement such as walking, cycling, dancing, or a sport, and build up gradually. "
+                      "Young people should get regular daily activity suited to their age and ability; I won’t apply adult minute targets to you. "
+                      "Ask a trusted adult or coach for help choosing an activity if you have symptoms or a health concern.")
+        else:
+            answer = ("For generally healthy adults, public-health guidance uses 150–300 minutes of moderate aerobic activity a week as a broad target, alongside strength work. "
+                      "If you’re new to cardio, start with short, comfortable walks or bike sessions and build up gradually; easy sessions count, and you can place them around your lifting and rest days.")
+        reasoning = "Gave age-appropriate general conditioning guidance and a gradual starting option."
+    elif any(token in question for token in ("gym today", "workout today", "what workout", "what should i train", "today's workout")):
+        weekday_sunday_zero = (datetime.now().weekday() + 1) % 7
+        training_days = get_training_days(profile)
+        if weekday_sunday_zero not in training_days:
+            next_day = next((day for offset in range(1, 8)
+                             if (day := (weekday_sunday_zero + offset) % 7) in training_days), None)
+            next_label = get_weekday_name(next_day) if next_day is not None else "your next planned day"
+            answer = f"Today is a recovery day in your {len(training_days)}-day plan. Rest, or take an easy walk if you feel like moving. Your next scheduled session is {next_label}; there’s no need to make up a missed workout."
+        else:
+            answer = (f"Today is one of your {len(training_days)} planned training days. Choose the saved session in Train, "
+                      "start with an easy warm-up, and use a load that lets you keep controlled reps. You can stop before failure; don’t train through sharp pain.")
+        reasoning = "Checked the current weekday against the profile’s planned training days."
+    elif any(token in question for token in ("sleep", "steps", "wearable", "active calories", "activity minutes")):
+        if state.deviceSleepHours is not None and "sleep" in question:
+            answer = f"Your synced device summary reports {state.deviceSleepHours:g} hours of sleep. Wearable sleep and activity are estimates; compare trends over several nights rather than treating one reading as a diagnosis."
+        elif "sleep" in question and profile and profile.sleepHours is not None:
+            answer = f"Your profile has {profile.sleepHours:g} hours of sleep saved. That is a profile entry, not a fresh device reading. Sleep needs vary by age and person."
+        else:
+            answer = f"{activity_context or state.deviceActivity} Device-reported steps, active calories, and exercise minutes are estimates and may be missing until a sync completes."
+        reasoning = "Used the available wearable summary or clearly distinguished a profile entry from synced data."
+    elif any(token in question for token in ("height", "weight", "body measurement", "body stat")):
+        if profile and profile.age is not None and profile.age < 18:
+            answer = "I don’t assess BMI or set weight targets for users under 18. Use your saved measurements only as dated records, and ask a qualified health professional about growth or body-composition concerns."
+        elif profile:
+            measurements = [f"height {profile.height:g} cm" if profile.height else "height not saved",
+                            f"weight {profile.weight:g} kg" if profile.weight else "weight not saved"]
+            trend = (f" The dated trend is {state.weightChange['initial']:g} kg to {state.weightChange['current']:g} kg "
+                     f"({state.weightChange['delta']:+.1f} kg). Day-to-day changes are normal." if state.weightChange else " Add another dated measurement to see a trend.")
+            answer = f"Your saved profile shows {', '.join(measurements)}.{trend}"
+        else:
+            answer = "No profile measurements are saved yet. Add them in Home if you want to track a dated change."
+        reasoning = "Reported saved measurements as records and avoided body-mass targets for minors."
+    elif "creatine" in question:
+        if age is not None and age < 18:
+            answer = "I do not recommend creatine for someone under 18. Ask a parent or guardian and a qualified health professional before considering supplements; we can focus on food, sleep, and a consistent training plan."
+        else:
+            answer = (f"Your log shows {state.creatineToday:g} g creatine recorded today." if state.creatineToday
+                      else "Your log shows no creatine recorded today.") + " This app only tracks the supplement; creatine is not protein. Follow the product label and ask a qualified professional if you have health concerns."
+        reasoning = "Reported the separate creatine log and did not invent a dose."
+    elif any(token in question for token in ("progress", "review", "summary", "analy", "this week")):
+        target = f" against {round(state.proteinTarget)} g" if state.proteinTarget else " with no personal target set"
+        weight = (f" Weight changed {state.weightChange['delta']:+.1f} kg across the saved dates." if state.weightChange else " No two-point weight trend is available.") if age is None or age >= 18 else ""
+        answer = (f"Your saved snapshot: {state.weeklyWorkoutSessions} workout session(s) in the last 7 days; "
+                  f"{round(state.proteinToday)} g protein logged today{target}; {round(state.carbsToday)} g carbs logged; "
+                  f"{state.deviceActivity}{weight} These are only recorded entries, so missing logs do not mean you did nothing.")
+        reasoning = "Summarized available workout, food, device, and dated body records without treating missing logs as zero activity."
+    elif any(token in question for token in ("protein", "carb", "calorie", "calories", "what should i eat", "meal", "food")):
+        if age is not None and age < 18:
+            diet = (profile.dietType or "").lower() if profile else ""
+            options = "dal, tofu, paneer, beans, or yogurt" if diet in {"veg", "vegetarian"} else "dal, tofu, beans, and nuts" if diet == "vegan" else "dal, tofu, paneer, eggs, or another protein you eat"
+            answer = (f"For your age, I won’t set a calorie or macro target. Have a regular meal that fits your diet—such as rice or roti with {options}—and include fruit or vegetables when available. Ask a parent/guardian and a qualified health professional for individualized nutrition advice.")
+        elif "protein" in question and state.proteinTarget and not any(token in question for token in ("food", "foods", "source", "sources", "meal", "meals")):
+            answer = f"Your log shows {round(state.proteinToday)} g protein today against your saved guide of {round(state.proteinTarget)} g. Treat the guide as optional, not a pass/fail score. Protein from a shake counts by the label’s protein grams; creatine does not count as protein."
+        else:
+            diet = (profile.dietType or "").lower() if profile else ""
+            options = "dal, tofu, soy chunks, paneer, yogurt, eggs, or meat/fish if you eat them" if diet in {"nonveg", "omnivore", "non-vegetarian"} else "dal, tofu, soy chunks, paneer, and yogurt" if diet in {"veg", "vegetarian"} else "dal, tofu, soy chunks, beans, and nuts"
+            answer = f"Keep it simple: pair rice, roti, bread, or oats with a protein you enjoy, such as {options}. Choose a portion that feels comfortable, and use your food label or recipe for more accurate logged values."
+        reasoning = "Used age-appropriate nutrition guidance and the saved diet preference; no calorie estimate was invented."
+    elif question in {"more", "why", "why?", "explain", "tell me more", "what about that?"} and previous_assistant:
+        answer = f"A little more on that: {previous_assistant[:500]}\n\nKeep the next step comfortable and specific to your schedule. Which part would you like me to expand?"
+        reasoning = "Treated this as a follow-up and used the preceding assistant response as context."
+    elif question in {"hi", "hey", "hello", "hey buddy", "good morning", "good evening"}:
+        answer = f"Hey {name}! I can help with your training, exercise setup, food, recovery, habits, or saved progress. What are you working on?"
+        reasoning = "Recognized a greeting and offered relevant coaching topics."
+    else:
+        workouts = f"{state.weeklyWorkoutSessions} workout sessions logged in the last week"
+        protein = f"{round(state.proteinToday)} g protein logged today"
+        answer = (f"I can help with training, exercise technique, food, recovery, or your progress. Your current snapshot is {workouts} and {protein}. "
+                  "Tell me the exercise or goal you’re asking about and what equipment or food preference applies.")
+        reasoning = "Returned an honest context-aware clarification instead of inventing a specific answer."
 
-def validate_coach_response(response: str, profile: Optional[UserProfile]) -> Dict[str, Any]:
+    return {"response": answer, "reasoning": reasoning, "action": None, "payload": None, "confidence": 0.75}
+
+
+def validate_coach_response(response: str, profile: Optional[UserProfile] = None) -> Dict[str, Any]:
     """Validate coach response for safety (mirrors JS validation)."""
     issues = []
 

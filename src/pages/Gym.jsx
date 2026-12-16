@@ -1,11 +1,11 @@
-import { Plus, ArrowLeft, ArrowRight, Play, Check, X, Dumbbell, Clock, ChevronDown, ChevronUp, Edit3, MessageCircle, Save } from "lucide-react";
+import { Plus, ArrowLeft, ArrowRight, Play, Check, X, Dumbbell, Clock, Edit3, MessageCircle, Save } from "lucide-react";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { detectNutrition, getLocalDateKey, normalizeFoodEntries } from "@/lib/foodDatabase";
+import { getLocalDateKey, normalizeFoodEntries } from "@/lib/foodDatabase";
 import { bodyStatsHistoryDB, supplementDB } from "@/lib/localDatabase";
 import { getAgeBand } from "@/lib/growthTypes";
 import { replyWithSelectedCoach } from "@/lib/offlineCoachProvider";
-import { getWorkoutHistory, saveWorkoutLog, getWeeklyStats, getAIWorkoutAnalysis, getRecoveryScore, } from "@/lib/workoutUtils";
+import { getWorkoutHistory, saveWorkoutLog, getWeeklyStats } from "@/lib/workoutUtils";
 import GymTrainer from "@/components/GymTrainer";
 import { getExerciseInfo } from "@/lib/exerciseDatabase";
 import { workoutTemplates } from "@/lib/growthTemplates";
@@ -14,17 +14,6 @@ import { getProteinGoal } from "@/lib/calorieGoals";
 import { getNextTrainingDay, getScheduleDayLabel, getScheduledWorkout, getTemplateForScheduledWorkout, getTrainingFocusMap, saveTrainingFocus } from "@/lib/trainingProgram";
 import { useNavigate } from "react-router-dom";
 const difficultyLabels = ["Easy", "Medium", "Hard"];
-const difficultyMultipliers = [1, 1.5, 2];
-const getCurrentMeal = () => {
-    const hour = new Date().getHours();
-    if (hour < 11)
-        return "Breakfast";
-    if (hour < 15)
-        return "Lunch";
-    if (hour >= 19)
-        return "Dinner";
-    return "Snack";
-};
 const defaultWorkouts = [];
 const Gym = () => {
     const [screen, setScreen] = useState("main");
@@ -112,9 +101,6 @@ const Gym = () => {
     // Compute body stats from user profile
     const profileHeight = auth.profile?.height || 0;
     const profileWeight = auth.profile?.weight || 0;
-    const validHeight = profileHeight >= 120 && profileHeight <= 230;
-    const validWeight = profileWeight >= 30 && profileWeight <= 350;
-    const bmi = validHeight && validWeight ? (profileWeight / ((profileHeight / 100) ** 2)).toFixed(1) : "—";
     // Workout logging state
     const [workoutStartTime, setWorkoutStartTime] = useState(0);
     const [workoutError, setWorkoutError] = useState("");
@@ -127,7 +113,7 @@ const Gym = () => {
     ]);
     const [exerciseNumberDrafts, setExerciseNumberDrafts] = useState({});
     // Nutrition state
-    const [foods, setFoods] = useState(() => {
+    const [foods] = useState(() => {
         try {
             const saved = localStorage.getItem("nutrition_foods");
             return saved ? normalizeFoodEntries(JSON.parse(saved)) : [];
@@ -135,14 +121,6 @@ const Gym = () => {
         catch {
             return [];
         }
-    });
-    const [showAddFood, setShowAddFood] = useState(false);
-    const [foodName, setFoodName] = useState("");
-    const [foodQty, setFoodQty] = useState("1");
-    const [foodMeal, setFoodMeal] = useState(getCurrentMeal);
-    // Collapsible sections
-    const [expandedSections, setExpandedSections] = useState({
-        stats: true, workouts: true, nutrition: true,
     });
     // Update Stats modal
     const [showUpdateStats, setShowUpdateStats] = useState(false);
@@ -158,13 +136,6 @@ const Gym = () => {
             }
         }
     }, [profileWeight, profileHeight]);
-    const bodyHistory = bodyStatsHistoryDB.getAll();
-    const firstStat = bodyHistory[0] || null;
-    const latestStat = bodyHistory[bodyHistory.length - 1] || null;
-    const validFirstStat = firstStat && firstStat.weight >= 30 && firstStat.weight <= 350 ? firstStat : null;
-    const validLatestStat = latestStat && latestStat.weight >= 30 && latestStat.weight <= 350 ? latestStat : null;
-    const weightDelta = validFirstStat && validLatestStat && bodyHistory.length > 1
-        ? validLatestStat.weight - validFirstStat.weight : null;
     const saveUpdatedStats = () => {
         const w = parseFloat(newWeight);
         const h = parseFloat(newHeight);
@@ -202,9 +173,6 @@ const Gym = () => {
     useEffect(() => {
         localStorage.setItem("gym_workouts", JSON.stringify(workouts));
     }, [workouts]);
-    const toggleSection = (key) => {
-        setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
-    };
     const proteinTarget = getProteinGoal(auth.profile) || 0;
     const todayKey = getLocalDateKey();
     const todayFoods = foods.filter(food => food.date === todayKey);
@@ -215,44 +183,12 @@ const Gym = () => {
     const loggedSupplementProtein = todaySupplements
         .filter(supplement => supplement.category === "protein")
         .reduce((total, supplement) => total + (supplement.proteinGrams || 0), 0);
-    const loggedCreatineGrams = todaySupplements
-        .filter(supplement => supplement.category === "creatine")
-        .reduce((total, supplement) => total + (supplement.creatineGrams || 0), 0);
     const dailyTotalProtein = totalProtein + loggedSupplementProtein;
     const dailyProteinTarget = proteinTarget;
-    const saveFoods = (updated) => {
-        setFoods(updated);
-        localStorage.setItem("nutrition_foods", JSON.stringify(updated));
-    };
     useEffect(() => {
         // Migrate older entries once so they stop counting after their first local day.
         localStorage.setItem("nutrition_foods", JSON.stringify(foods));
     }, [foods]);
-    const addFood = () => {
-        if (!foodName.trim())
-            return;
-        const nutrition = detectNutrition(foodName, foodQty);
-        if (!nutrition.detected)
-            return;
-        const entry = {
-            id: Date.now().toString(),
-            name: foodName.trim(),
-            quantity: foodQty.trim() || "1",
-            protein: nutrition.protein, carbs: nutrition.carbs, calories: nutrition.calories, fat: nutrition.fat, date: todayKey, meal: foodMeal, checked: true,
-        };
-        saveFoods([...foods, entry]);
-        setFoodName("");
-        setFoodQty("1");
-        setFoodMeal(getCurrentMeal());
-        setShowAddFood(false);
-    };
-    const addQuickFood = (name, quantity) => {
-        const nutrition = detectNutrition(name, quantity);
-        const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, quantity, protein: nutrition.protein, carbs: nutrition.carbs, calories: nutrition.calories, fat: nutrition.fat, date: todayKey, meal: foodMeal, checked: true };
-        saveFoods([...foods, entry]);
-    };
-    const toggleFood = (id) => saveFoods(foods.map(f => f.id === id ? { ...f, checked: !f.checked } : f));
-    const removeFood = (id) => saveFoods(foods.filter(f => f.id !== id));
     // Workout helpers
     const addExercise = () => {
         setNewExercises(prev => [...prev, { name: "", sets: 3, reps: 10, rest: 60, completed: 0 }]);
@@ -427,26 +363,9 @@ const Gym = () => {
         localStorage.setItem("workout_mode", mode);
     };
     const visibleWorkouts = workouts.filter(workout => workout.mode === workoutMode);
-    const startSuggestedPlan = (plan) => {
-        if (plan.length === 0)
-            return;
-        const suggested = {
-            id: `suggested-${workoutMode}`,
-            name: `${workoutMode === "home" ? "Home" : "Gym"} Starter Plan`,
-            type: "Strength",
-            difficulty: auth.profile?.activityLevel === "Advanced" ? 3 : auth.profile?.activityLevel === "Intermediate" ? 2 : 1,
-            mode: workoutMode,
-            exercises: plan.map(exercise => ({ ...exercise, rest: 60, completed: 0 })),
-            completed: false,
-        };
-        setWorkouts(current => [...current.filter(workout => workout.id !== suggested.id), suggested]);
-        startWorkout(suggested);
-    };
     // Computed data
     const weeklyStats = getWeeklyStats();
     const workoutHistory = getWorkoutHistory();
-    const aiInsights = getAIWorkoutAnalysis(workoutHistory);
-    const recovery = getRecoveryScore();
     // Check protein mission
     useEffect(() => {
         if (dailyProteinTarget > 0 && dailyTotalProtein >= dailyProteinTarget) {
@@ -829,15 +748,4 @@ const Gym = () => {
       </div>}
     </main>);
 };
-// Collapsible section component
-const CollapsibleSection = ({ title, icon, expanded, onToggle, children }) => (<div className="space-y-3">
-    <button onClick={onToggle} className="w-full flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        {icon}
-        <h2 className="text-sm font-semibold">{title}</h2>
-      </div>
-      {expanded ? <ChevronUp size={16} className="text-muted-foreground"/> : <ChevronDown size={16} className="text-muted-foreground"/>}
-    </button>
-    {expanded && children}
-  </div>);
 export default Gym;

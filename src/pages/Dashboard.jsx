@@ -15,7 +15,7 @@ const Dashboard = () => {
     const navigate = useNavigate();
     const today = getLocalDateKey();
     const weekStart = useMemo(() => {
-        const date = new Date();
+        const date = new Date(`${today}T00:00:00`);
         date.setHours(0, 0, 0, 0);
         date.setDate(date.getDate() - 6);
         return date;

@@ -76,6 +76,7 @@ describe("on-device coach", () => {
         plugin.sentWithListeners = false;
         plugin.failGeneration = false;
         plugin.generatedText = null;
+        vi.unstubAllGlobals();
     });
     it("selects compact context for the question instead of sending unrelated logs", () => {
         const prompt = buildOnDevicePrompt(baseRequest);
@@ -140,6 +141,15 @@ describe("on-device coach", () => {
         const reply = await replyWithSelectedCoach({ ...baseRequest, message: "hey buddy" });
         expect(reply).toMatch(/snapshot|habits|what do you want to work on/i);
         expect(plugin.sentWithListeners).toBe(false);
+    });
+    it("prefers the local Python coach in development when its API is available", async () => {
+        localStorage.setItem("on_device_model_path_v1", "/android_asset/model.litertlm");
+        localStorage.setItem("on_device_coach_enabled", "true");
+        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ response: "Python coach answer" }), { status: 200 })));
+        const reply = await replyWithSelectedCoach(baseRequest);
+        expect(reply).toBe("Python coach answer");
+        expect(plugin.sentWithListeners).toBe(false);
+        expect(getCoachRuntimeStatus().provider).toBe("python-core");
     });
     it("uses the deterministic beginner guide for starting weights", async () => {
         localStorage.setItem("on_device_model_path_v1", "/android_asset/model.litertlm");

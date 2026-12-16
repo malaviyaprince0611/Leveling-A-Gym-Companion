@@ -9,8 +9,11 @@ description = "Core logic package for LevelUp Gym Companion"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "pydantic>=2.0",
-    "fastapi>=0.100",
+    "pydantic>=2.0,<3.0",
+    # FastAPI 0.133+ supports Starlette 1.x. Keep the explicit Starlette floor
+    # so the resolver cannot select releases affected by CVE-2026-48710.
+    "fastapi>=0.133.0,<1.0",
+    "starlette>=1.0.1,<2.0",
     "uvicorn>=0.23",
 ]
 

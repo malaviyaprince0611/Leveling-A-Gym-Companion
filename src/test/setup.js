@@ -1,4 +1,7 @@
+import path from "node:path";
 import "@testing-library/jest-dom";
+import { initPythonRuntime } from "@/lib/pythonRuntime";
+await initPythonRuntime({ indexURL: path.resolve(process.cwd(), "node_modules/pyodide") + path.sep });
 // Some Node/jsdom versions disable Web Storage for an opaque test origin.
 if (typeof globalThis.localStorage === "undefined") {
     const values = new Map();

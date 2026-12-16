@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Health } from "@capgo/capacitor-health";
 import { wearableDB, wearableConnectionDB } from "@/lib/localDatabase";
+import { runPythonCore } from "@/lib/pythonRuntime";
 export const localDateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 export const getTodayActivity = () => wearableDB.getForDate(localDateKey());
 export const connectHealthData = async () => {
@@ -101,10 +102,5 @@ export const connectHealthData = async () => {
     return stats;
 };
 export const getEstimatedWorkoutCalories = (durationMinutes, weightKg, age) => {
-    if (!Number.isFinite(durationMinutes) || durationMinutes <= 0 || !weightKg || weightKg <= 0 || (age ?? 18) < 18)
-        return null;
-    // Broad 3.5–6 MET range for a mixed beginner resistance session, explicitly an estimate.
-    const low = Math.round(3.5 * 3.5 * weightKg / 200 * durationMinutes);
-    const high = Math.round(6 * 3.5 * weightKg / 200 * durationMinutes);
-    return { low, high };
+    return runPythonCore("estimateWorkoutCalories", { durationMinutes, weightKg, age: age ?? 18 });
 };

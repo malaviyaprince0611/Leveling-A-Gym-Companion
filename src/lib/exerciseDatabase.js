@@ -1,3 +1,5 @@
+import { runPythonCore } from "@/lib/pythonRuntime";
+
 export const exerciseDatabase = [
     {
         name: "Pushups",
@@ -919,60 +921,16 @@ for (const exercise of exerciseDatabase)
     uniqueExercises.set(exercise.name.toLowerCase(), exercise);
 exerciseDatabase.splice(0, exerciseDatabase.length, ...uniqueExercises.values());
 export function getExerciseInfo(name) {
-    return exerciseDatabase.find(e => e.name.toLowerCase() === name.toLowerCase());
+    return runPythonCore("exerciseByName", { name, exercises: exerciseDatabase }) || undefined;
 }
 export function getExercisesByCategory(category) {
-    return exerciseDatabase.filter(e => e.category === category);
+    return runPythonCore("exercisesByCategory", { category, exercises: exerciseDatabase });
 }
 export function getExercisesByDifficulty(difficulty) {
-    return exerciseDatabase.filter(e => e.difficulty === difficulty);
+    return runPythonCore("exercisesByDifficulty", { difficulty, exercises: exerciseDatabase });
 }
 export function getExercisesForGoal(goal, level, mode, variant = 0) {
-    let filtered = exerciseDatabase;
-    if (mode === "home") {
-        filtered = filtered.filter(e => e.equipment === "bodyweight" || e.equipment === "none");
-    }
-    else {
-        // Keep bodyweight moves available at the gym, but lead with equipment-based options.
-        filtered = [...filtered].sort((a, b) => {
-            const aUsesEquipment = a.equipment !== "bodyweight" && a.equipment !== "none";
-            const bUsesEquipment = b.equipment !== "bodyweight" && b.equipment !== "none";
-            return Number(bUsesEquipment) - Number(aUsesEquipment);
-        });
-    }
-    if (level === "Beginner") {
-        filtered = filtered.filter(e => e.difficulty === "beginner");
-    }
-    else if (level === "Intermediate") {
-        filtered = filtered.filter(e => e.difficulty !== "advanced");
-    }
-    // Build a balanced session from different movement areas instead of taking
-    // the first five entries in the database (which could repeat one body area).
-    // variant cycles through the category order to avoid repeating the same area.
-    const normalizedGoal = goal.toLowerCase();
-    const categories = /fat|loss|weight/.test(normalizedGoal)
-        ? ["legs", "chest", "back", "core", "cardio"]
-        : /muscle|strength|gain/.test(normalizedGoal)
-            ? ["legs", "chest", "back", "shoulders", "arms"]
-            : ["legs", "chest", "back", "core", "shoulders"];
-    const selected = categories.flatMap((category, position) => {
-        const options = filtered.filter(exercise => exercise.category === category);
-        if (!options.length)
-            return [];
-        // Cycle variant across categories: each position gets a different variant offset
-        const safeVariant = Math.abs(Math.floor(variant || 0)) % Math.max(options.length, 1);
-        return [options[(safeVariant + position) % options.length]];
-    }).slice(0, 5);
-    if (selected.length === 0)
-        selected.push(...filtered.slice(0, 4));
-    const sets = level === "Beginner" ? 2 : 3;
-    const reps = level === "Advanced" ? 8 : 10;
-    return selected.map(e => ({
-        name: e.name,
-        sets,
-        reps,
-        xp: Math.round((sets * reps * (level === "Advanced" ? 2 : level === "Intermediate" ? 1.5 : 1)) / 2),
-    }));
+    return runPythonCore("selectExercisesForGoal", { goal, level, mode, variant, exercises: exerciseDatabase });
 }
 // Body map positions for SVG-based muscle highlighting
 export const musclePositions = {

@@ -1,6 +1,7 @@
 // Auto-detection food nutrition database
 // Values per standard serving or per 100g
 import { nutritionDB } from "@/lib/localDatabase";
+import { runPythonCore } from "@/lib/pythonRuntime";
 const foodDB = {
     // Non-veg proteins
     egg: { protein: 6.3, carbs: 0.4, calories: 72, fat: 4.8, unit: "piece", gramsPerUnit: 50, category: "protein-rich", diet: ["nonveg"] },
@@ -147,15 +148,7 @@ export function getLocalDateKey(date = new Date()) {
     return `${year}-${month}-${day}`;
 }
 export function normalizeFoodEntries(entries, today = getLocalDateKey()) {
-    return entries.map(food => {
-        const estimate = detectNutrition(food.name, food.quantity);
-        return {
-            ...food,
-            date: food.date || today,
-            ...(estimate.detected && food.calories === undefined ? { calories: estimate.calories } : {}),
-            ...(estimate.detected && food.fat === undefined ? { fat: estimate.fat } : {}),
-        };
-    });
+    return runPythonCore("normalizeFoodEntries", { entries, today, catalog: foodDB });
 }
 /** Read the food log used by Fuel/Gym, with a one-way fallback for older v2 records. */
 export function getNutritionEntries() {
@@ -174,116 +167,19 @@ export function getNutritionEntries() {
         quantity: "1 serving",
     }));
 }
-// Parse quantity string into a multiplier
-function parseQuantity(quantity, food) {
-    const q = quantity.toLowerCase().trim();
-    const isPer100g = food.unit === "100g" || food.unit === "g";
-    // Extract number
-    const numMatch = q.match(/(\d+(?:\.\d+)?)/);
-    if (!numMatch)
-        return null;
-    const num = parseFloat(numMatch[1]);
-    if (!Number.isFinite(num) || num <= 0)
-        return null;
-    if (isPer100g) {
-        if (/\d\s*kg\b/.test(q))
-            return num * 10;
-        if (/\d\s*(oz|ounce|ounces)\b/.test(q))
-            return num * 28.3495 / 100;
-        if (/\d\s*(lb|lbs|pound|pounds)\b/.test(q))
-            return num * 453.592 / 100;
-        if (/\d\s*(g|grams?)\b/.test(q))
-            return num / 100;
-        if (/\b(cup|cups)\b/.test(q))
-            return num * 1.5;
-        if (/\b(tbsp|tablespoon)\b/.test(q))
-            return num * 0.15;
-        if (/\b(tsp|teaspoon)\b/.test(q))
-            return num * 0.05;
-        if (/\b(piece|pieces|slice|slices|scoop|scoops|glass|glasses)\b/.test(q))
-            return null;
-        return num;
-    }
-    if (/\d\s*(kg|g|grams?)\b/.test(q)) {
-        return food.gramsPerUnit ? (num / food.gramsPerUnit) : null;
-    }
-    const allowedUnit = food.unit === "piece" ? /\b(pieces?)\b/ : food.unit === "slice" ? /\b(slices?)\b/ : food.unit === "scoop" ? /\b(scoops?)\b/ : /\b(glasses?)\b/;
-    const mentionsOtherUnit = /\b(cups?|tbsp|tablespoons?|tsp|teaspoons?|pieces?|slices?|scoops?|glasses?)\b/.test(q);
-    if (mentionsOtherUnit && !allowedUnit.test(q))
-        return null;
-    return num;
-}
 export function detectNutrition(foodName, quantity) {
-    const key = foodName.toLowerCase().trim();
-    const matchedKey = foodDB[key] ? key : key ? Object.keys(foodDB)
-        .filter(dbKey => key.includes(dbKey))
-        .sort((a, b) => b.length - a.length)[0] : undefined;
-    if (matchedKey) {
-        const food = foodDB[matchedKey];
-        const mult = parseQuantity(quantity, food);
-        if (mult === null)
-            return { protein: 0, carbs: 0, calories: 0, fat: 0, detected: false };
-        return {
-            protein: Math.round(food.protein * mult), carbs: Math.round(food.carbs * mult),
-            calories: Math.round(food.calories * mult), fat: Math.round(food.fat * mult * 10) / 10,
-            detected: true,
-        };
-    }
-    // Never present a made-up estimate as measured nutrition. Ask the user to
-    // choose a known food or enter label values instead.
-    return { protein: 0, carbs: 0, calories: 0, fat: 0, detected: false };
+    return runPythonCore("detectFoodNutrition", { name: foodName, quantity, catalog: foodDB });
 }
 export const isFoodCompatibleWithDiet = (foodDiets, dietType) => {
-    if (!dietType || dietType === "nonveg")
-        return true;
-    if (dietType === "vegan")
-        return foodDiets.includes("vegan");
-    return foodDiets.includes("veg") || foodDiets.includes("vegan");
+    return runPythonCore("foodCompatible", { foodDiets, dietType });
 };
 export const isFoodAllowedForDiet = (foodName, dietType) => {
-    const normalized = foodName.toLowerCase().trim();
-    const matchedKey = foodDB[normalized] ? normalized : Object.keys(foodDB)
-        .filter(key => normalized.includes(key))
-        .sort((a, b) => b.length - a.length)[0];
-    // Unknown/manual foods can still be logged from a package label; known foods must obey the profile filter.
-    return matchedKey ? isFoodCompatibleWithDiet(foodDB[matchedKey].diet, dietType) : true;
+    return runPythonCore("foodAllowed", { foodName, dietType, catalog: foodDB });
 };
-export const getFoodsForDiet = (dietType) => Object.entries(foodDB)
-    .filter(([name, food]) => isFoodCompatibleWithDiet(food.diet, dietType) && !name.includes("protein") && !["creatine", "pre workout", "bcaa", "mass gainer"].includes(name))
-    .map(([name, food]) => {
-    const isPer100g = food.unit === "100g" || food.unit === "g";
-    return {
-        name, serving: isPer100g ? "100 g" : `1 ${food.unit}`,
-        servingBasis: isPer100g ? "per 100 g reference serving" : `per ${food.unit}${food.gramsPerUnit ? ` (${food.gramsPerUnit} g)` : " reference serving"}`,
-        protein: Math.round(food.protein), carbs: Math.round(food.carbs), calories: Math.round(food.calories), fat: Math.round(food.fat), diet: food.diet,
-        source: "App reference estimate — verify your package or recipe",
-    };
-});
+export const getFoodsForDiet = (dietType) => runPythonCore("foodsForDiet", { dietType, catalog: foodDB });
 export function getNutritionAdvice(currentProtein, targetProtein, currentCarbs, targetCarbs, dietType) {
-    const proteinPct = targetProtein > 0 ? currentProtein / targetProtein : 0;
-    const carbsPct = targetCarbs > 0 ? currentCarbs / targetCarbs : 0;
-    if (proteinPct >= 0.9 && carbsPct >= 0.8 && carbsPct <= 1.1) {
-        return "Great nutrition today 🔥 You're on track!";
-    }
-    if (proteinPct < 0.5) {
-        const suggestions = {
-            veg: "Protein low → add paneer, dal, or soy chunks",
-            vegan: "Protein low → try tofu, lentils, or soy chunks",
-            nonveg: "Protein low → add eggs, chicken, or fish",
-        };
-        return suggestions[dietType || "nonveg"] || "Protein low → complete your intake";
-    }
-    if (carbsPct > 1.2) {
-        return "Carbs high → balance with protein-rich meals";
-    }
-    if (proteinPct < 0.8) {
-        return "Almost there on protein → one more serving needed";
-    }
-    return "Good progress! Keep tracking 💪";
+    return runPythonCore("nutritionAdvice", { currentProtein, targetProtein, currentCarbs, targetCarbs, dietType });
 }
 export function calculateProteinTarget(weight, level) {
-    // A practical editable starting point within the 1.4–2.0 g/kg range
-    // commonly used for exercising adults; this is not individualized care.
-    const multipliers = { Beginner: 1.4, Intermediate: 1.6, Advanced: 1.8 };
-    return Math.round(Math.max(0, weight) * multipliers[level]);
+    return runPythonCore("calculateProteinTarget", { weight, level });
 }

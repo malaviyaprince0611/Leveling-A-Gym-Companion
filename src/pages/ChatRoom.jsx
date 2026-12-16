@@ -350,7 +350,7 @@ const ChatRoom = () => {
               <Trash2 size={14} className="text-muted-foreground"/>
             </button>
             <div className={`flex items-center gap-1 text-[10px] font-medium ${persona.accentBg} ${persona.accentText} px-2 py-1 rounded-full`} title={coachStatus.message || "Your coaching stays on this device."}>
-              <Zap size={10}/> {coachStatus.provider === "on-device" ? "Qwen · on this device" : onDeviceEnabled && (auth.profile?.age || 18) >= 18 ? "Built-in coach · Qwen fallback" : "Built-in offline coach"}
+              <Zap size={10}/> {coachStatus.provider === "on-device" ? "Qwen · on this device" : coachStatus.provider === "python-core" ? "Python offline coach" : onDeviceEnabled && (auth.profile?.age || 18) >= 18 ? "Built-in coach · Qwen fallback" : "Built-in offline coach"}
             </div>
           </div>
         </div>
