@@ -1,41 +1,54 @@
-"""Small, transparent food lookup for the Python API.
+"""Diet-aware lookup over the single authoritative Python food catalog."""
 
-Values are reference estimates, not brand or recipe measurements. The web app's
-larger catalog remains its own data source until a shared catalog is introduced.
-"""
+from __future__ import annotations
 
+from levelup_core.data.catalogs import FOOD_CATALOG
 from levelup_core.models.food import FoodCatalogEntry
 
-
 SOURCE = "App reference estimate — verify your package or recipe"
-_FOODS = [
-    FoodCatalogEntry("Paneer", "100 g", "per 100 g reference serving", 19, 2, 265, 20, ["veg"], SOURCE),
-    FoodCatalogEntry("Tofu", "100 g", "per 100 g reference serving", 17, 2, 144, 9, ["veg", "vegan"], SOURCE),
-    FoodCatalogEntry("Soya chunks, dry", "100 g", "per 100 g dry reference serving", 52, 33, 345, 1, ["veg", "vegan"], SOURCE),
-    FoodCatalogEntry("Chana, cooked", "100 g", "per 100 g cooked reference serving", 9, 27, 164, 3, ["veg", "vegan"], SOURCE),
-    FoodCatalogEntry("Oats, dry", "100 g", "per 100 g dry reference serving", 13, 68, 389, 7, ["veg", "vegan"], SOURCE),
-    FoodCatalogEntry("Rice, cooked", "100 g", "per 100 g cooked reference serving", 3, 28, 130, 0, ["veg", "vegan"], SOURCE),
-    FoodCatalogEntry("Egg", "1 egg (50 g)", "per 1 egg reference serving", 6, 0, 72, 5, ["nonveg"], SOURCE),
-    FoodCatalogEntry("Chicken breast, cooked", "100 g", "per 100 g cooked reference serving", 31, 0, 165, 4, ["nonveg"], SOURCE),
-    FoodCatalogEntry("Salmon, cooked", "100 g", "per 100 g cooked reference serving", 25, 0, 208, 13, ["nonveg"], SOURCE),
-    FoodCatalogEntry("Milk", "250 ml", "per 250 ml reference serving", 8, 12, 149, 8, ["veg"], SOURCE),
-    FoodCatalogEntry("Banana", "1 medium", "per medium fruit reference serving", 1, 27, 105, 0, ["veg", "vegan"], SOURCE),
-]
 
 
-def _allowed(food: FoodCatalogEntry, diet: str) -> bool:
+def _allowed(diets: list[str], diet: str) -> bool:
     normalized = diet.strip().lower()
     if normalized in {"", "nonveg", "omnivore", "non-vegetarian"}:
         return True
     if normalized == "vegan":
-        return "vegan" in food.diet
+        return "vegan" in diets
     if normalized in {"veg", "vegetarian"}:
-        return "veg" in food.diet or "vegan" in food.diet
+        return "veg" in diets or "vegan" in diets
     return False
 
 
+def _serving(food: dict) -> tuple[str, str]:
+    unit = str(food.get("unit", "100g"))
+    quantity = food.get("gramsPerUnit")
+    if unit == "100g" or (unit == "g" and quantity == 100):
+        return "100 g", "per 100 g reference serving"
+    if quantity:
+        serving = f"1 {unit} ({quantity:g} g)"
+        return serving, f"per {serving} reference serving"
+    serving = unit if unit == "100g" else f"100 {unit}" if unit == "g" else f"1 {unit}"
+    return serving, f"per {serving} reference serving"
+
+
 def get_food_catalog(diet: str = "") -> list[FoodCatalogEntry]:
-    return [food for food in _FOODS if _allowed(food, diet)]
+    results = []
+    for name, values in FOOD_CATALOG.items():
+        if not _allowed(values.get("diet", []), diet):
+            continue
+        serving, basis = _serving(values)
+        results.append(FoodCatalogEntry(
+            name=name.replace("_", " ").title(),
+            serving=serving,
+            serving_basis=basis,
+            protein=values.get("protein", 0),
+            carbs=values.get("carbs", 0),
+            calories=values.get("calories", 0),
+            fat=values.get("fat", 0),
+            diet=values.get("diet", []),
+            source=SOURCE,
+        ))
+    return results
 
 
 def search_foods(query: str, diet: str = "") -> list[FoodCatalogEntry]:

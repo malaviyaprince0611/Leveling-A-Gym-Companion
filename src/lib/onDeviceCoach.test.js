@@ -218,6 +218,6 @@ describe("on-device coach", () => {
         const reply = await replyWithSelectedCoach(baseRequest);
         expect(reply).toMatch(/workout|gym|training|rest|recovery|schedule/i);
         expect(plugin.removed).toHaveBeenCalledTimes(3);
-        expect(getCoachRuntimeStatus().message).toMatch(/Qwen could not start/i);
+        expect(getCoachRuntimeStatus().message).toMatch(/GymTrainerAi could not start/i);
     });
 });

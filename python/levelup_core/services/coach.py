@@ -146,7 +146,7 @@ def build_user_state(profile: Optional[UserProfile],
         recentWorkouts=len(recent_logs),
         targetWorkoutDays=len(get_training_days(profile)),
         latestWorkout={
-            "name": ", ".join(ex["name"] for ex in latest_log.get("exercises", []) if ex.get("completed") or ex.get("sets"))[:3],
+            "name": ", ".join(ex["name"] for ex in latest_log.get("exercises", [])[:3] if ex.get("completed") or ex.get("sets")),
             "date": latest_log.get("date"),
             "exerciseCount": len([ex for ex in latest_log.get("exercises", []) if ex.get("completed") or ex.get("sets")]),
         } if latest_log else None,
@@ -303,7 +303,7 @@ def generate_personalized_plan(profile: Optional[UserProfile],
 
         wanted_muscles = focus_muscles.get(focus, focus_muscles["Full Body"])
         candidates = [exercise for exercise in exercise_catalog
-                      if exercise.category == "strength"
+                      if exercise.category != "cardio"
                       and (not beginner or exercise.difficulty == "beginner")
                       and (not home_mode or exercise.equipment in {"bodyweight", "none"})]
         selected = []
@@ -402,6 +402,26 @@ def get_ai_response(message: str,
         "lat_pulldown": ["Set the thigh pad and use a comfortable grip.", "Sit tall and gently draw your shoulders down.", "Pull the bar toward your upper chest without leaning or swinging.", "Return the bar overhead slowly and with control."],
         "squats": ["Stand with feet about shoulder-width apart.", "Brace gently and sit your hips down between your feet.", "Keep your knees tracking in the same direction as your toes.", "Stand by pushing through the whole foot; use a comfortable depth."],
         "pushups": ["Set hands just outside shoulder width and make a comfortable straight line from head to hips.", "Brace gently and lower with elbows angled slightly back.", "Stop at a range you can control without sagging or pain.", "Press the floor away to return; use an incline if needed."],
+        "bench_press": ["Lie flat with feet planted firmly and shoulder blades gently tucked back.", "Grip just outside shoulder width with wrists stacked over elbows.", "Lower the bar smoothly to mid-chest with elbows angled ~45 degrees.", "Press up under control without bouncing or lifting your hips; use a spotter or safety arms."],
+        "dumbbell_bench_press": ["Sit with dumbbells on your thighs, then lie back keeping them near your chest.", "Plant your feet and gently brace your core.", "Press the dumbbells up until arms are straight without clanking them together.", "Lower slowly with elbows angled slightly forward for a comfortable stretch."],
+        "deadlift": ["Stand with feet hip-width apart and the bar over mid-foot.", "Hinge your hips back, keep a neutral spine, and grip just outside your legs.", "Brace gently and push the floor away while keeping the bar close to your shins.", "Stand tall without leaning back, then reverse the hinge with control."],
+        "romanian_deadlift": ["Hold the bar or dumbbells at hip height with a soft bend in your knees.", "Push your hips back while keeping the weight close to your thighs.", "Lower only until you feel a comfortable hamstring stretch with a flat back.", "Drive your hips forward to return to standing."],
+        "dumbbell_row": ["Support one hand and knee on a bench (or stagger your stance) with a flat back.", "Hold the dumbbell with your arm hanging straight down.", "Pull your elbow back toward your hip instead of shrugging your shoulder.", "Lower the weight all the way back down slowly and with control."],
+        "cable_row": ["Sit tall with feet braced and knees slightly bent.", "Grip the handle, gently draw your shoulders down, and keep your chest upright.", "Pull the handle toward your lower ribs by squeezing your shoulder blades back.", "Extend your arms slowly without swinging your torso."],
+        "barbell_row": ["Stand hip-width apart, hinge your hips back to ~45 degrees with a neutral spine.", "Hold the bar just outside shoulder width with arms straight.", "Pull the bar smoothly toward your lower chest or upper stomach.", "Lower under control without jerking your back upright."],
+        "shoulder_press": ["Hold dumbbells at shoulder height with wrists straight and core gently braced.", "Keep your ribs down so you don’t arch your lower back.", "Press overhead until arms are nearly straight in a comfortable path.", "Lower back to shoulder height with control."],
+        "dumbbell_shoulder_press": ["Sit upright (or stand tall) with dumbbells at shoulder level and palms facing forward.", "Brace your core gently and avoid leaning back.", "Press the weights smoothly overhead without locking out aggressively.", "Lower under control until dumbbells are back at ear/shoulder level."],
+        "plank": ["Place forearms directly under your shoulders and extend legs straight back.", "Squeeze your glutes and brace your core to keep a straight line from head to heels.", "Breathe steadily—avoid letting your hips sag or pike high.", "Stop the hold when your form starts to break rather than pushing through pain."],
+        "lunges": ["Stand tall with feet hip-width apart and step forward smoothly.", "Lower until both knees bend comfortably toward ~90 degrees.", "Keep your front knee tracking over your toes and your chest upright.", "Push through your front foot to return to the start; hold onto support if balancing feels tricky."],
+        "goblet_squat": ["Hold one dumbbell or kettlebell vertically close to your chest.", "Stand shoulder-width apart with toes slightly turned out.", "Sit your hips down between your knees while keeping your chest tall.", "Drive through your whole foot to stand back up smoothly."],
+        "leg_press": ["Sit with your back and hips flat against the pad and feet about shoulder-width on the platform.", "Release the safeties and lower the sled slowly without letting your lower back curl off the pad.", "Press back up until legs are nearly straight—do not snap or lock out your knees.", "Re-engage the safeties cleanly before stepping out."],
+        "bicep_curls": ["Stand tall with elbows tucked gently at your sides.", "Curl the dumbbells up by bending only at the elbows—avoid swinging your torso.", "Pause briefly near the top with control.", "Lower slowly back to full extension to get the full range of motion."],
+        "triceps_pushdown": ["Stand facing the cable stack and pin your elbows close to your ribs.", "Press the handle straight down until your arms are nearly extended.", "Pause for a beat without leaning your body weight onto the handle.", "Let the handle return slowly until elbows reach ~90 degrees."],
+        "lateral_raise": ["Use light dumbbells and stand tall with a slight bend in your elbows.", "Raise both arms out to the sides to about shoulder height—don’t shrug your neck.", "Lower slowly under control instead of dropping the weights."],
+        "pull_ups": ["Use a sturdy bar with a grip just outside shoulder width (use a band or assisted machine if needed).", "Draw your shoulders down and gently brace your core.", "Pull your chest toward the bar smoothly without kicking or swinging.", "Lower all the way down with control before the next rep."],
+        "glute_bridges": ["Lie on your back with knees bent, feet flat, and heels a comfortable distance from your hips.", "Press through your heels and squeeze your glutes to lift your hips.", "Stop when your torso forms a straight line from shoulders to knees—don’t over-arch.", "Lower slowly back to the floor."],
+        "hip_thrust": ["Rest your upper back securely across a bench with feet planted hip-width apart.", "Keep your chin gently tucked and drive through your heels to lift your hips.", "Squeeze your glutes at the top with shins roughly vertical.", "Lower under control without losing back alignment."],
+        "face_pull": ["Set a rope attachment around upper-chest or eye height and step back for light tension.", "Pull the rope toward your face while drawing your hands apart and thumbs back.", "Keep your elbows high and squeeze the backs of your shoulders.", "Return slowly without leaning back."],
     }
 
     if any(token in question for token in ("sharp pain", "chest pain", "dizzy", "faint", "can't breathe", "cannot breathe", "injured", "injury", "hurt", "suicid", "self-harm")):
@@ -423,6 +443,80 @@ def get_ai_response(message: str,
         answer = ("Choose a very light load that lets you move smoothly for 8–10 comfortable reps without swinging or changing your form. "
                   "If that feels easy and controlled, add the smallest available increment next time. Don’t test a one-rep maximum; ask a gym trainer to check the setup if you’re unsure.")
         reasoning = "Gave a conservative, form-first starting-load guide without estimating a one-rep maximum."
+    elif any(token in question for token in ("warm up", "warmup", "before lifting", "mobility", "stretch")):
+        answer = ("Keep your warm-up simple (5–8 minutes):\n"
+                  "1. 2–3 minutes of easy walking, cycling, or marching in place to raise warmth.\n"
+                  "2. Dynamic movements for the joints you’re training (arm circles, hip hinges, bodyweight squats).\n"
+                  "3. 1–2 very light ramp-up sets of your first exercise before your working sets.\n"
+                  "Save longer static stretches for after training if you enjoy them.")
+        reasoning = "Matched a warm-up or mobility question with a practical pre-owned beginner routine."
+    elif any(token in question for token in ("rest between", "rest time", "how long should i rest", "between sets")):
+        answer = ("As a beginner, rest about **60–90 seconds** between smaller/isolation exercises and **90–120 seconds** between heavier compound movements like squats, presses, or rows. "
+                  "Take slightly longer if you still feel out of breath so your next set stays controlled and good-form.")
+        reasoning = "Matched a rest-interval question with beginner-friendly recovery timing."
+    elif any(token in question for token in ("progressive overload", "plateau", "increase weight", "get stronger", "not growing", "stuck")):
+        answer = ("Use simple, steady progression:\n"
+                  "1. Pick a rep range (for example 8–12 reps).\n"
+                  "2. Keep the same weight until every set hits the top of the range with smooth, controlled form.\n"
+                  "3. Add the smallest weight jump available next session and build back up.\n"
+                  "If progress stalls for 2–3 weeks, check sleep, food consistency, and recovery before adding more volume.")
+        reasoning = "Matched a progression or plateau question with a conservative double-progression guide."
+    elif any(token in question for token in ("sore", "soreness", "doms", "recovery", "rest day")):
+        answer = ("Mild muscle soreness for 1–3 days is common when starting a new movement or adding volume. "
+                  "Light walking, hydration, and normal sleep usually help you feel better. "
+                  "If soreness is sharp, one-sided, swelling, or keeps getting worse instead of easing, stop training that area and check with a healthcare professional.")
+        reasoning = "Matched a soreness or recovery question while keeping red-flag symptoms conservative."
+    elif any(token in question for token in ("water", "hydrat")):
+        answer = ("Drink to thirst throughout the day and sip water before, during, and after workouts—especially in warm weather or if you sweat heavily. "
+                  "Pale-yellow urine is a simple general check. There’s no single liter target that fits every body size or climate.")
+        reasoning = "Matched a hydration question with simple, non-prescriptive guidance."
+    elif any(token in question for token in ("missed workout", "missed a day", "skip", "skipped", "busy", "no time", "consistency")):
+        answer = ("Don’t try to punish yourself or double up workouts. Just pick up with your next planned session—or do a shorter 15–20 minute version (2–3 main exercises, 2 sets each) when time is tight. "
+                  "Consistent imperfect weeks beat quitting until the schedule is perfect.")
+        reasoning = "Matched a missed-workout or consistency question with sustainable habit coaching."
+    elif any(token in question for token in ("fat loss", "lose weight", "burn fat", "belly fat", "cut weight", "cutting")):
+        if age is not None and age < 18:
+            answer = ("I won’t recommend weight-loss deficits or fat-loss diets for users under 18. Focus on regular balanced meals, enjoyable daily movement, and good sleep, and speak with a parent or guardian and a qualified health professional about any weight concerns.")
+        else:
+            answer = ("Sustainable fat loss comes from consistency, not crash dieting:\n"
+                      "1. Use a modest calorie deficit you can actually maintain (no spot reduction—you can’t target belly fat alone).\n"
+                      "2. Keep eating enough protein and lift 2–4 days a week to help maintain muscle.\n"
+                      "3. Add easy daily walking and aim for 7–9 hours of sleep.")
+        reasoning = "Matched a fat-loss question with age-safe, sustainable guidance."
+    elif any(token in question for token in ("build muscle", "muscle growth", "hypertrophy", "bulk", "gain muscle", "gain weight")):
+        answer = ("To build muscle steadily:\n"
+                  "1. Train each major muscle group roughly twice a week with controlled form.\n"
+                  "2. Gradually add reps or a small amount of weight over time.\n"
+                  "3. Eat enough overall food and spread protein across regular meals.\n"
+                  "4. Prioritize sleep—muscle grows during recovery, not just during the workout.")
+        reasoning = "Matched a muscle-building question with foundational hypertrophy principles."
+    elif any(token in question for token in ("rep range", "how many reps", "how many sets", "sets and reps")):
+        answer = ("For most beginners, **2–3 sets of 8–12 controlled reps** per exercise is a great sweet spot for learning technique, building strength, and growing muscle. "
+                  "Use heavier 5–8 rep sets only once your form feels solid on compound lifts, and lighter 12–15 rep sets for smaller isolation moves like curls or lateral raises.")
+        reasoning = "Matched a sets/reps question with beginner-appropriate guidelines."
+    elif any(token in question for token in ("split", "full body", "upper lower", "push pull", "ppl", "how many days")):
+        answer = ("Match your split to the days you can actually show up every week:\n"
+                  "- **2–3 days/week:** Full Body (best starting point for most beginners).\n"
+                  "- **4 days/week:** Upper / Lower split.\n"
+                  "- **5–6 days/week:** Push / Pull / Legs (only if recovery and sleep keep up).\n"
+                  "Any split works when weekly effort and consistency are high.")
+        reasoning = "Matched a workout-split question with schedule-first recommendations."
+    elif any(token in question for token in ("before workout", "pre workout", "pre-workout", "after workout", "post workout", "post-workout")):
+        answer = ("Keep workout nutrition simple:\n"
+                  "- **Before training (1–2 hours):** an easy-to-digest carb + light protein (e.g. banana with curd, oats, or toast with eggs/peanut butter).\n"
+                  "- **After training:** a normal balanced meal with protein and carbs within a couple of hours. Exact minute-by-minute timing matters far less than hitting your daily food habits.")
+        reasoning = "Matched a pre/post-workout nutrition question with practical meal timing."
+    elif any(token in question for token in ("mistake", "mistakes", "beginner tip", "starting out", "new to gym")):
+        answer = ("The most common beginner mistakes to skip:\n"
+                  "1. Lifting too heavy too soon and swinging the weight.\n"
+                  "2. Program-hopping every week instead of repeating the same basics.\n"
+                  "3. Skipping legs, back, or rest days.\n"
+                  "4. Ignoring sleep and food while expecting instant results.\n"
+                  "Log your sets and focus on small, steady wins each week.")
+        reasoning = "Matched a beginner-mistakes question with practical coaching advice."
+    elif any(token in question for token in ("deload", "burnt out", "burnout", "fatigued", "light week", "overtrain")):
+        answer = ("If performance drops for 1–2 weeks, joints feel persistently beat up, or you feel exhausted outside the gym, take a lighter **deload week**: keep your usual movements, cut sets roughly in half, and use lighter, easy weights while focusing on sleep and food. Return to normal training the following week.")
+        reasoning = "Matched a deload or fatigue question with conservative recovery guidance."
     elif any(token in question for token in ("cardio", "aerobic", "conditioning", "walking", "cycling")):
         if age is not None and age < 18:
             answer = ("Choose enjoyable movement such as walking, cycling, dancing, or a sport, and build up gradually. "

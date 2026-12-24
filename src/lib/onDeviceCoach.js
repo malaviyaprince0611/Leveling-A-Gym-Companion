@@ -34,14 +34,14 @@ const saveCoachRuntimeStatus = status => {
 const explainModelFailure = error => {
     const detail = error instanceof Error ? error.message : "";
     if (/secure|https|localhost/i.test(detail))
-        return "Browser Qwen needs HTTPS (or localhost) and WebGPU. This LAN preview uses HTTP; the built-in offline coach answered instead.";
+        return "Browser GymTrainerAi needs HTTPS (or localhost) and WebGPU. This LAN preview uses HTTP; the built-in offline coach answered instead.";
     if (/webgpu|adapter/i.test(detail))
-        return "Qwen needs a supported WebGPU browser on this device.";
+        return "GymTrainerAi needs a supported WebGPU browser on this device.";
     if (/memory|alloc|out of/i.test(detail))
-        return "This device could not allocate enough memory for Qwen.";
+        return "This device could not allocate enough memory for GymTrainerAi.";
     if (/network|fetch|download|offline/i.test(detail))
-        return "Qwen could not load its model files. Check the connection, then retry in Settings.";
-    return "Qwen could not start on this device. The built-in offline coach answered instead.";
+        return "GymTrainerAi could not load its model files. Check the connection, then retry in Settings.";
+    return "GymTrainerAi could not start on this device. The built-in offline coach answered instead.";
 };
 export const isOnDeviceCoachEnabled = () => (Capacitor.isNativePlatform() || Capacitor.getPlatform() === "web") &&
     localStorage.getItem("on_device_coach_enabled") === "true" &&
@@ -67,7 +67,7 @@ export const downloadOnDeviceModel = async (onProgress) => {
         }
     }
     if (!Capacitor.isNativePlatform())
-        throw new Error("On-device Qwen is unavailable on this platform.");
+        throw new Error("On-device GymTrainerAi is unavailable on this platform.");
     if (Capacitor.getPlatform() === "android") {
         const path = ANDROID_BUNDLED_MODEL_PATH;
         localStorage.setItem(MODEL_PATH_KEY, path);
@@ -105,7 +105,7 @@ export const initOnDeviceModel = async () => {
         throw new Error("No local model is installed. Prepare or download the model in Settings first.");
     if (Capacitor.getPlatform() === "web") {
         if (path !== WEB_MODEL_PATH)
-            throw new Error("Prepare Qwen for this browser in Settings first.");
+            throw new Error("Prepare GymTrainerAi for this browser in Settings first.");
         await prepareWebQwen();
         localStorage.setItem("on_device_backend", "webgpu");
         return path;
@@ -204,7 +204,7 @@ export const onDeviceCoachProvider = {
     id: "on-device",
     reply: async (request) => {
         if (!Capacitor.isNativePlatform() && Capacitor.getPlatform() !== "web")
-            throw new Error("On-device Qwen is unavailable on this platform.");
+            throw new Error("On-device GymTrainerAi is unavailable on this platform.");
         // The native plugin has a shared model/event bus; serialize prompts across coach rooms.
         const run = inferenceQueue.then(() => generateReply(request));
         inferenceQueue = run.then(() => undefined, () => undefined);
@@ -232,7 +232,7 @@ export const removeOnDeviceModel = () => {
     localStorage.removeItem(MODEL_PATH_KEY);
     setOnDeviceCoachEnabled(false);
     if (Capacitor.getPlatform() === "web")
-        localStorage.removeItem("web_qwen_model_ready_v1");
+        localStorage.removeItem("gymtrainer_ai_model_ready_v1");
     modelInitPromise = null;
 };
 export const replyWithSelectedCoach = async (request) => {
@@ -253,11 +253,11 @@ export const replyWithSelectedCoach = async (request) => {
             const rawAnswer = await onDeviceCoachProvider.reply(request);
             const checked = validateOnDeviceReply(rawAnswer, request);
             if (checked.valid === false)
-                throw new Error(`Qwen returned ${checked.reason}.`);
+                throw new Error(`GymTrainerAi returned ${checked.reason}.`);
             const answer = checked.text;
             const previousAssistantReply = [...request.conversation].reverse().find(turn => turn.role === "assistant")?.content;
             if (previousAssistantReply && runPythonCore("repeatedCoachReply", { previous: previousAssistantReply, answer, message: request.message })) {
-                throw new Error("Qwen repeated its previous answer.");
+                throw new Error("GymTrainerAi repeated its previous answer.");
             }
             if (checked.reason === "diet preference mismatch") throw new Error("The generated reply did not match the saved diet preference.");
             if (checked.reason === "supplement dosing") throw new Error("The generated reply included supplement dosing advice.");
@@ -267,11 +267,11 @@ export const replyWithSelectedCoach = async (request) => {
         catch (error) {
             // Preserve coaching availability and make the fallback visible to the user.
             const message = error instanceof Error && error.message.includes("did not match the saved diet")
-                ? "Qwen's reply did not match the saved diet preference; the built-in coach answered instead."
+                ? "GymTrainerAi's reply did not match the saved diet preference; the built-in coach answered instead."
                 : error instanceof Error && error.message.includes("supplement dosing")
-                    ? "Qwen suggested a supplement dose; the built-in coach answered instead."
-                    : error instanceof Error && /Qwen (?:returned|repeated)/.test(error.message)
-                        ? "Qwen returned repetitive or malformed text; the built-in coach answered instead."
+                    ? "GymTrainerAi suggested a supplement dose; the built-in coach answered instead."
+                    : error instanceof Error && /GymTrainerAi (?:returned|repeated)/.test(error.message)
+                        ? "GymTrainerAi returned repetitive or malformed text; the built-in coach answered instead."
                         : explainModelFailure(error);
             const response = await offlineCoachProvider.reply(request);
             saveCoachRuntimeStatus({ provider: "offline", message });

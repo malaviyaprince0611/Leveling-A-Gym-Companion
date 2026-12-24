@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from main import app
+from levelup_core.api import app
 
 
 client = TestClient(app)

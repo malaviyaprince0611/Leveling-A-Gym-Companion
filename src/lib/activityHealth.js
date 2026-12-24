@@ -2,7 +2,8 @@ import { Capacitor } from "@capacitor/core";
 import { Health } from "@capgo/capacitor-health";
 import { wearableDB, wearableConnectionDB } from "@/lib/localDatabase";
 import { runPythonCore } from "@/lib/pythonRuntime";
-export const localDateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+import { getLocalDateKey } from "@/lib/foodDatabase";
+export const localDateKey = getLocalDateKey;
 export const getTodayActivity = () => wearableDB.getForDate(localDateKey());
 export const connectHealthData = async () => {
     const available = await Health.isAvailable();
@@ -25,7 +26,8 @@ export const connectHealthData = async () => {
         if (!granted.has(dataType))
             return undefined;
         try {
-            return (await Health.queryAggregated({ ...dateRange, dataType })).samples.reduce((sum, item) => sum + (Number.isFinite(item.value) ? item.value : 0), 0);
+            const result = await Health.queryAggregated({ ...dateRange, dataType });
+            return runPythonCore("healthData", { action: "sumSamples", samples: result.samples });
         }
         catch {
             return undefined;
@@ -43,33 +45,10 @@ export const connectHealthData = async () => {
             const sleepEnd = new Date();
             sleepEnd.setHours(12, 0, 0, 0);
             const samples = (await Health.readSamples({ dataType: "sleep", startDate: nightStart.toISOString(), endDate: sleepEnd.toISOString(), limit: 500 })).samples;
-            const intervals = samples.flatMap(sample => {
-                const parts = sample.stages?.length
-                    ? sample.stages.filter(stage => !["awake", "inBed"].includes(stage.stage)).map(stage => ({ startDate: stage.startDate, endDate: stage.endDate }))
-                    : sample.sleepState && ["awake", "inBed"].includes(sample.sleepState)
-                        ? []
-                        : [{ startDate: sample.startDate, endDate: sample.endDate }];
-                return parts.map(part => ({ start: Math.max(nightStart.getTime(), Date.parse(part.startDate)), end: Math.min(sleepEnd.getTime(), Date.parse(part.endDate)) }))
-                    .filter(part => Number.isFinite(part.start) && Number.isFinite(part.end) && part.end > part.start);
-            }).sort((a, b) => a.start - b.start);
-            // Merge overlaps because Apple Health / Health Connect can contain duplicate intervals from multiple devices.
-            let minutes = 0;
-            let intervalStart = 0;
-            let intervalEnd = 0;
-            for (const interval of intervals) {
-                if (!intervalEnd || interval.start > intervalEnd) {
-                    if (intervalEnd)
-                        minutes += (intervalEnd - intervalStart) / 60000;
-                    intervalStart = interval.start;
-                    intervalEnd = interval.end;
-                }
-                else
-                    intervalEnd = Math.max(intervalEnd, interval.end);
-            }
-            if (intervalEnd)
-                minutes += (intervalEnd - intervalStart) / 60000;
-            if (minutes >= 60 && minutes <= 16 * 60)
-                sleepHours = Math.round(minutes / 60 * 10) / 10;
+            sleepHours = runPythonCore("healthData", {
+                action: "sleepDuration", samples,
+                nightStart: nightStart.toISOString(), sleepEnd: sleepEnd.toISOString(),
+            }) ?? undefined;
         }
         catch {
             // Sleep access is optional; keep steps, activity, and workout sync working if unavailable.
@@ -80,23 +59,25 @@ export const connectHealthData = async () => {
     if (granted.has("workouts")) {
         try {
             const workouts = (await Health.queryWorkouts({ startDate: startDate.toISOString(), endDate: endDate.toISOString(), limit: 100 })).workouts;
-            workoutSessions = workouts.length;
-            workoutMinutes = workouts.reduce((sum, workout) => sum + Math.max(0, workout.duration), 0) / 60;
+            const summary = runPythonCore("healthData", { action: "workoutSummary", workouts });
+            workoutSessions = summary.sessions;
+            workoutMinutes = summary.minutes;
         }
         catch {
             workoutSessions = undefined;
         }
     }
-    const stats = {
+    const stats = runPythonCore("healthData", {
         date: today,
-        ...(steps !== undefined ? { steps: Math.round(steps) } : {}),
-        ...(activeCaloriesKcal !== undefined ? { activeCaloriesKcal: Math.round(activeCaloriesKcal) } : {}),
-        ...((iosExerciseMinutes ?? workoutMinutes) !== undefined ? { activeMinutes: Math.round((iosExerciseMinutes ?? workoutMinutes)) } : {}),
-        ...(sleepHours !== undefined ? { sleepHours } : {}),
-        ...(workoutSessions !== undefined ? { workoutSessions } : {}),
+        steps,
+        activeCaloriesKcal,
+        activeMinutes: iosExerciseMinutes ?? workoutMinutes,
+        sleepHours,
+        workoutSessions,
         source: platform === "ios" ? "healthkit" : "health-connect",
         updatedAt: new Date().toISOString(),
-    };
+        action: "wearableStats",
+    });
     wearableDB.save(stats);
     wearableConnectionDB.save({ platform, connectedAt: wearableConnectionDB.get()?.connectedAt || new Date().toISOString(), lastSyncAt: stats.updatedAt });
     return stats;

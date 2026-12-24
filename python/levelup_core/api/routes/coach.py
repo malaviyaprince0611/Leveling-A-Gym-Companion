@@ -7,7 +7,6 @@ from typing import Optional, List, Dict, Any
 from levelup_core.services.coach import (
     get_ai_response,
     validate_coach_response,
-    build_user_state,
     build_comprehensive_analysis,
     generate_personalized_plan,
 )
@@ -58,13 +57,13 @@ class ValidationRequest(BaseModel):
 
 @router.post("/chat", response_model=CoachResponse)
 async def chat_with_coach(request: CoachRequest):
-    """Get a coach response for the user's message."""
+    """Get a local offline coach response for the user's message."""
     try:
         result = get_ai_response(
             profile=request.user_profile,
             state=request.user_state,
             message=request.message,
-            persona_id=request.persona_id,
+            persona_id=request.persona_id or "coach",
             conversation=request.chat_history,
             activity_context=request.activity_context,
             habits=request.habits,

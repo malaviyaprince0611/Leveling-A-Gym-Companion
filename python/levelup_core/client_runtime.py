@@ -12,6 +12,19 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from levelup_core.services.local_database import execute_database as _execute_database, storage_operation as _storage_operation
+from levelup_core.data.catalogs import (
+    EXERCISES as _EXERCISE_CATALOG,
+    FOOD_CATALOG as _FOOD_CATALOG,
+    MUSCLE_POSITIONS as _MUSCLE_POSITIONS,
+    growthDomains as _GROWTH_DOMAINS,
+    questTemplates as _QUEST_TEMPLATES,
+    goalTemplates as _GOAL_TEMPLATES,
+    workoutTemplates as _WORKOUT_TEMPLATES,
+    mealTemplates as _MEAL_TEMPLATES,
+)
+from levelup_core.services.health_data import sleep_duration as _sleep_duration, sum_samples as _sum_health_samples, wearable_stats as _wearable_stats, workout_summary as _health_workout_summary
+from levelup_core.services import app_logic as _app_logic
 
 _PYTHON_CACHED_PAYLOADS: dict[str, Any] = {}
 ADULT_TRAINING_KNOWLEDGE = [
@@ -800,6 +813,12 @@ def build_coach_context(args: dict[str, Any]) -> dict[str, Any]:
 
     wearable = args.get("wearable") or {}
     activity = (f"Steps: {wearable.get('steps', 'not recorded')} | Exercise minutes: {wearable.get('activeMinutes', 'not recorded')} | Device-reported active calories: {wearable.get('activeCaloriesKcal', 'not recorded')} kcal | Workouts today: {wearable.get('workoutSessions', 'not recorded')} | Sleep from last night: {wearable.get('sleepHours', 'not recorded')} hours | Source: {wearable.get('source', 'manual')} | Last sync: {wearable.get('updatedAt', 'unknown')}" if wearable else "No wearable data synced today.")
+    active_workout = args.get("activeWorkout") if isinstance(args.get("activeWorkout"), dict) else None
+    if active_workout:
+        moves = active_workout.get("exercises", []) if isinstance(active_workout.get("exercises"), list) else []
+        done = sum(_number(item.get("completed")) >= _number(item.get("sets")) for item in moves if isinstance(item, dict))
+        movement_list = ", ".join(str(item.get("name", "exercise"))[:60] for item in moves[:8] if isinstance(item, dict))
+        activity += f" | Current session: {str(active_workout.get('name', 'Workout'))[:80]}, {done}/{len(moves)} movements marked done" + (f"; plan: {movement_list}" if movement_list else "")
     habits = [item for item in args.get("habits", []) if not item.get("isBad") and item.get("tab") == "Good"]
     completed = sum(today in item.get("completionHistory", []) for item in habits)
     best_streak = max((_number(item.get("streak")) for item in habits), default=0)
@@ -817,6 +836,7 @@ def build_coach_context(args: dict[str, Any]) -> dict[str, Any]:
 
     weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     days = filter_training_days(args.get("trainingDays", []))
+    training_day_names = [weekdays[day] for day in days]
     today_plan = args.get("todaySchedule") or {}
     preferences = f"Training mode: {args.get('trainingMode', 'gym')} | Training days: {', '.join(weekdays[day] for day in days) or 'none'} | Today's program: {today_plan.get('focus', 'rest and recovery')} | Saved user goal: {(profile or {}).get('goal') or 'not set'} ({(profile or {}).get('goalMode') or 'mode not set'}) | {habit_summary}"
 
@@ -834,10 +854,13 @@ def build_coach_context(args: dict[str, Any]) -> dict[str, Any]:
     active_summary = "; ".join("{} — {} ({})".format(goal.get("domain"), goal.get("title"), goal.get("cadence")) for goal in active[:8]) or "none saved"
     growth_summary = f"Active goals: {active_summary}. Quest completions last 7 days: {len(recent_completions)}. Current age-appropriate progress: {'; '.join(quest_parts) or 'not available'}."
     recent_conversation = "\n".join(f"{item.get('role')}: {str(item.get('content', ''))[:250]}" for item in (args.get("conversation") or [])[-4:])
+    meal_days = len({str(item.get("date", ""))[:10] for item in food_entries if str(item.get("date", ""))[:10] and (today_date := _parse_datetime(today)) and (entry_date := _parse_datetime(str(item.get("date", ""))[:10])) and timedelta(0) <= today_date - entry_date <= timedelta(days=6)})
     return {"profileContext": profile, "ageBand": band, "activityContext": activity, "recentWorkouts": recent_workouts,
             "progressSummary": progress, "nutritionSummary": logged, "nutritionCatalogRef": catalog_ref,
             "bodyStats": body_summary, "preferences": preferences, "growthContext": growth_summary,
-            "recentConversation": recent_conversation}
+            "recentConversation": recent_conversation, "activeGoals": active,
+            "trainingDayCount": len(days), "trainingDayNames": training_day_names,
+            "loggedMealDaysThisWeek": meal_days}
 
 
 def build_grounded_prompt(args: dict[str, Any]) -> str:
@@ -919,10 +942,48 @@ def dispatch_json(payload: str) -> str:
     request = json.loads(payload)
     operation = request.get("operation")
     args = request.get("payload") or {}
+    catalog_operations = {"detectFoodNutrition", "normalizeFoodEntries", "foodAllowed", "foodsForDiet"}
+    exercise_operations = {"selectExercisesForGoal", "exerciseByName", "exercisesByCategory", "exercisesByDifficulty", "relevantExerciseGuidance"}
+    if operation in catalog_operations and "catalog" not in args:
+        args["catalog"] = _FOOD_CATALOG
+    if operation in exercise_operations and "exercises" not in args:
+        args["exercises"] = _EXERCISE_CATALOG
+    if operation == "buildCoachContext" and "questTemplates" not in args:
+        args["questTemplates"] = _QUEST_TEMPLATES
+    if operation in {"templateForSchedule", "buildCoachResources"} and "workoutTemplates" not in args:
+        args["workoutTemplates"] = _WORKOUT_TEMPLATES
     for key in ("catalog", "exercises"):
         if args.get(key) == {"$cached": key}:
             args[key] = _PYTHON_CACHED_PAYLOADS.get(key, {} if key == "catalog" else [])
     handlers = {
+        "appCatalogs": lambda: {"growthDomains": _GROWTH_DOMAINS, "questTemplates": _QUEST_TEMPLATES, "goalTemplates": _GOAL_TEMPLATES, "workoutTemplates": _WORKOUT_TEMPLATES, "mealTemplates": _MEAL_TEMPLATES},
+        "coachPersonas": lambda: _app_logic._persona_data(),
+        "weekdayCatalog": lambda: _app_logic.WEEKDAYS,
+        "weekdayName": lambda: next((item["name"] for item in _app_logic.WEEKDAYS if item["index"] == int(args.get("dayIndex", -1))), "Today"),
+        "exerciseCatalog": lambda: [item for item in _EXERCISE_CATALOG if not item.get("legacyCatalogEntry")],
+        "musclePositions": lambda: _MUSCLE_POSITIONS,
+        "foodCatalog": lambda: _FOOD_CATALOG,
+        "nutritionEntries": lambda: _get_nutrition_entries(),
+        "healthData": lambda: _health_data(args),
+        "localDateKey": lambda: _app_logic.local_date_key(args),
+        "onboardingOptions": lambda: _app_logic.onboarding_options(args.get("age")),
+        "validateOnboarding": lambda: _app_logic.validate_onboarding(args),
+        "normalizeProfileGoal": lambda: _app_logic.normalize_profile_goal(args),
+        "profileGoalMode": lambda: _app_logic.profile_goal_mode(args),
+        "nutritionSummary": lambda: _app_logic.nutrition_summary({**args, "foodCatalog": args.get("foodCatalog", _FOOD_CATALOG), "mealTemplates": args.get("mealTemplates", _MEAL_TEMPLATES)}),
+        "createFoodEntry": lambda: _app_logic.create_food_entry(args),
+        "parseFoodSearch": lambda: _app_logic.parse_food_search(args),
+        "updateFoodLog": lambda: _app_logic.update_food_log(args),
+        "validateManualFood": lambda: _app_logic.validate_manual_food(args),
+        "validateSupplement": lambda: _app_logic.validate_supplement(args),
+        "dashboardSummary": lambda: _app_logic.dashboard_summary(args),
+        "validateMeasurements": lambda: _app_logic.validate_measurements(args),
+        "normalizeWorkouts": lambda: _app_logic.normalize_workouts({**args, "exerciseCatalog": args.get("exerciseCatalog", _EXERCISE_CATALOG)}),
+        "prepareWorkoutSave": lambda: _app_logic.prepare_workout_save(args),
+        "manualActivity": lambda: _app_logic.manual_activity(args),
+        "databaseInitialize": lambda: _storage_operation({"action": "initialize", "entries": args.get("entries", [])}),
+        "databaseStorage": lambda: _execute_database("databaseStorage", args),
+        "localDatabase": lambda: _execute_database("localDatabase", args),
         "calorieGoal": lambda: calorie_goal(args.get("profile"), args.get("goalMode")),
         "calorieBlockReason": lambda: calorie_block_reason(args.get("profile"), args.get("goalMode")),
         "proteinGoal": lambda: protein_goal(args.get("profile")),
@@ -946,6 +1007,7 @@ def dispatch_json(payload: str) -> str:
         "proposeGoal": lambda: propose_goal(args.get("message", ""), args.get("context", {})),
         "inferGoalDomain": lambda: infer_goal_domain(args.get("text", ""), args.get("personaId", "")),
         "estimateWorkoutCalories": lambda: _estimate_workout_calories(args),
+        "activityWorkoutSummary": lambda: activity_workout_summary(args),
         "detectFoodNutrition": lambda: detect_food_nutrition(args.get("name", ""), args.get("quantity", ""), args.get("catalog", {})),
         "normalizeFoodEntries": lambda: normalize_food_entries(args.get("entries", []), args.get("today", ""), args.get("catalog", {})),
         "foodCompatible": lambda: food_compatible(args.get("foodDiets", []), args.get("dietType")),
@@ -995,6 +1057,13 @@ def _estimate_workout_calories(args: dict[str, Any]) -> dict[str, int] | None:
     return {"low": _js_round(3.5 * 3.5 * weight / 200 * duration), "high": _js_round(6 * 3.5 * weight / 200 * duration)}
 
 
+def activity_workout_summary(args: dict[str, Any]) -> dict[str, Any]:
+    today = str(args.get("today", ""))[:10]
+    logs = [item for item in workout_history(args.get("history", [])) if str(item.get("date", ""))[:10] == today]
+    strength = [item for item in logs if item.get("type") != "Cardio"]
+    return {"todayCount": len(logs), "strengthDurationMinutes": sum(max(0, _number(item.get("duration"))) for item in strength)}
+
+
 def _food_allowed(args: dict[str, Any]) -> bool:
     catalog = args.get("catalog", {})
     key = _match_food(args.get("foodName", ""), catalog)
@@ -1014,3 +1083,27 @@ def _previous_performance(args: dict[str, Any]) -> dict[str, Any] | None:
         if exercise and exercise.get("sets"):
             return exercise
     return None
+
+
+def _get_nutrition_entries() -> list[dict[str, Any]]:
+    from levelup_core.services.local_database import STORE, COLLECTION_KEYS
+
+    try:
+        raw = STORE.get("nutrition_foods")
+        if raw is not None:
+            entries = json.loads(raw)
+            if isinstance(entries, list):
+                return normalize_food_entries(entries, datetime.now().astimezone().date().isoformat(), _FOOD_CATALOG)
+    except (TypeError, ValueError):
+        pass
+    stored = STORE.json_get(COLLECTION_KEYS["nutrition"], [])
+    return [{**item, "quantity": "1 serving"} for item in stored if isinstance(item, dict)] if isinstance(stored, list) else []
+
+
+def _health_data(args: dict[str, Any]) -> Any:
+    action = args.get("action")
+    if action == "sumSamples": return _sum_health_samples(args.get("samples"))
+    if action == "sleepDuration": return _sleep_duration(args.get("samples"), args.get("nightStart", ""), args.get("sleepEnd", ""))
+    if action == "workoutSummary": return _health_workout_summary(args.get("workouts"))
+    if action == "wearableStats": return _wearable_stats(args)
+    raise ValueError(f"Unsupported health data operation: {action}")

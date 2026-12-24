@@ -1,5 +1,4 @@
 import { createRoot } from "react-dom/client";
-import App from "./App.jsx";
 import "./index.css";
 import { Capacitor } from "@capacitor/core";
 import { initPythonRuntime } from "@/lib/pythonRuntime";
@@ -13,7 +12,10 @@ if (import.meta.env.PROD && !Capacitor.isNativePlatform() && "serviceWorker" in 
 }
 const root = createRoot(document.getElementById("root"));
 root.render(<main className="python-engine-startup" role="status">Starting the offline Python engine…</main>);
-initPythonRuntime().then(() => root.render(<App />)).catch(error => {
+initPythonRuntime().then(async () => {
+    const { default: App } = await import("./App.jsx");
+    root.render(<App />);
+}).catch(error => {
     console.error("Local Python engine failed to start", error);
     root.render(<main className="python-engine-startup" role="alert">
         <h1>Could not start the offline engine</h1>

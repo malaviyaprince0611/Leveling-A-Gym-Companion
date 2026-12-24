@@ -1,69 +1,39 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState } from "react";
+import { runPythonDatabase } from "@/lib/pythonRuntime";
+
 const AuthContext = createContext(null);
+
+/** UI state mirror; profile persistence and local prototype decisions run in Python. */
 export const AuthProvider = ({ children }) => {
-    const [isLoggedIn, setIsLoggedIn] = useState(() => {
-        return localStorage.getItem("auth_logged_in") === "true";
-    });
-    const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(() => {
-        return localStorage.getItem("auth_onboarded") === "true";
-    });
-    const [profile, setProfile] = useState(() => {
-        try {
-            const saved = localStorage.getItem("user_profile");
-            return saved ? JSON.parse(saved) : null;
-        }
-        catch {
-            return null;
-        }
-    });
-    useEffect(() => {
-        localStorage.setItem("auth_logged_in", String(isLoggedIn));
-    }, [isLoggedIn]);
-    useEffect(() => {
-        localStorage.setItem("auth_onboarded", String(hasCompletedOnboarding));
-    }, [hasCompletedOnboarding]);
-    useEffect(() => {
-        if (profile)
-            localStorage.setItem("user_profile", JSON.stringify(profile));
-    }, [profile]);
+    const [state, setState] = useState(() => runPythonDatabase("auth", "getState"));
+
     const login = (email, password) => {
-        if (email && password.length >= 4) {
-            setIsLoggedIn(true);
-            return true;
-        }
-        return false;
+        const result = runPythonDatabase("auth", "login", { email, password });
+        if (result.ok) setState(result.state);
+        return result.ok;
     };
     const signup = (email, password) => {
-        if (email && password.length >= 4) {
-            setIsLoggedIn(true);
-            setHasCompletedOnboarding(false);
-            return true;
-        }
-        return false;
+        const result = runPythonDatabase("auth", "signup", { email, password });
+        if (result.ok) setState(result.state);
+        return result.ok;
     };
-    const logout = () => {
-        setIsLoggedIn(false);
-        setHasCompletedOnboarding(false);
-        setProfile(null);
-        localStorage.removeItem("auth_logged_in");
-        localStorage.removeItem("auth_onboarded");
-        localStorage.removeItem("user_profile");
+    const logout = () => setState(runPythonDatabase("auth", "logout"));
+    const completeOnboarding = profile => {
+        const result = runPythonDatabase("auth", "completeOnboarding", { profile });
+        setState(result.state);
     };
-    const completeOnboarding = (p) => {
-        setProfile(p);
-        setIsLoggedIn(true);
-        setHasCompletedOnboarding(true);
+    const updateProfile = updates => {
+        const profile = runPythonDatabase("auth", "updateProfile", { updates });
+        if (profile) setState(previous => ({ ...previous, profile }));
     };
-    const updateProfile = (updates) => {
-        setProfile(prev => prev ? { ...prev, ...updates } : null);
-    };
-    return (<AuthContext.Provider value={{ isLoggedIn, hasCompletedOnboarding, profile, login, signup, logout, completeOnboarding, updateProfile }}>
+
+    return <AuthContext.Provider value={{ ...state, login, signup, logout, completeOnboarding, updateProfile }}>
       {children}
-    </AuthContext.Provider>);
+    </AuthContext.Provider>;
 };
+
 export const useAuth = () => {
     const ctx = useContext(AuthContext);
-    if (!ctx)
-        throw new Error("useAuth must be used within AuthProvider");
+    if (!ctx) throw new Error("useAuth must be used within AuthProvider");
     return ctx;
 };

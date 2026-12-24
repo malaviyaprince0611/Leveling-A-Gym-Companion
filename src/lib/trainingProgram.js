@@ -1,22 +1,7 @@
-import { runPythonCore } from "@/lib/pythonRuntime";
+import { runPythonCore, runPythonDatabase } from "@/lib/pythonRuntime";
 export const TRAINING_FOCUS_KEY = "training_focus_by_day_v1";
-export function getTrainingFocusMap() {
-    try {
-        return JSON.parse(localStorage.getItem(TRAINING_FOCUS_KEY) || "{}");
-    }
-    catch {
-        return {};
-    }
-}
-export function saveTrainingFocus(day, focus) {
-    const map = getTrainingFocusMap();
-    if (focus === "auto")
-        delete map[day];
-    else
-        map[day] = focus;
-    localStorage.setItem(TRAINING_FOCUS_KEY, JSON.stringify(map));
-    return map;
-}
+export const getTrainingFocusMap = () => runPythonDatabase("trainingSchedule", "getFocusMap");
+export const saveTrainingFocus = (day, focus) => runPythonDatabase("trainingSchedule", "saveFocus", { day, focus });
 /** Assigns a sensible sequence to selected training days; all unselected days are recovery days. */
 export function getScheduledWorkout(trainingDays, weekday, mode) {
     const focusMap = getTrainingFocusMap();

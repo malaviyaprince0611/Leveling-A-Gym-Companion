@@ -16,19 +16,22 @@ A local-first gym companion that combines a **Python coaching and safety engine*
 ## Architecture
 
 ```text
-React app + local storage
+React UI + thin browser/native adapters
         │
-        ├── Python business logic (Pyodide on web / bundled Python core)
-        │      ├── coaching intents and personal context
-        │      ├── training, recovery, and nutrition calculations
-        │      └── safety and model-routing policy
+        ├── Python core + SQLite repository (Pyodide on web/Android)
+        │      ├── coach, training, nutrition, and safety rules
+        │      ├── exercise, food, meal, workout, and quest catalogs
+        │      ├── user-data CRUD, migrations, and backups
+        │      └── notification and wearable-data policy
+        │
+        ├── localStorage persistence adapter for browser/Android WebView
         │
         └── optional local Qwen 3 0.6B inference
                ├── Android: quantized LiteRT model
                └── Web: quantized ONNX + WebGPU when supported
 ```
 
-The FastAPI service is a loopback development adapter. It is not a cloud account service. App records remain in browser/device storage. The photo-assisted food logger is manual: it does not use a vision model or infer nutrition from an image.
+The Python SQLite repository owns reads, writes, migrations, and data rules. A thin JavaScript adapter mirrors committed values to browser/device storage so existing local records remain compatible and survive reloads. The FastAPI service is a loopback development adapter, not a cloud account service. The photo-assisted food logger is manual: it does not use a vision model or infer nutrition from an image.
 
 ## Run the app
 

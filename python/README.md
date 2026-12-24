@@ -1,6 +1,6 @@
 # LevelUp Python Core
 
-The Python package contains the local coach, training, nutrition, exercise, and food logic. In the web and Capacitor app, Pyodide runs the same Python package on-device without a server or network request. FastAPI is an optional loopback development API; no cloud AI provider is required.
+The Python package owns the offline coaching rules, training/nutrition logic, SQLite repository, and the exercise, food, plan, and quest catalogs. In the web and Capacitor app, Pyodide runs the same package on-device without a server or network request. FastAPI is an optional loopback development API; no cloud AI provider is required.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ python -m uvicorn main:app --app-dir python --host 127.0.0.1 --port 8000
 
 In a second terminal, run `pnpm dev`. Vite proxies `/api/*` to the local Python service. If the API is not running, the app's offline coach still runs in bundled Pyodide. Production builds do not send user data to this development API.
 
-React and JavaScript handle screens, browser storage, and the native/WebGPU bridge needed to execute Qwen. Python owns deterministic coaching, intent and prompt policy, safety checks, personalization, workout and recovery analysis, schedule selection, XP rules, and nutrition calculations. Food and exercise entries are data catalogs supplied to the Python engine. The quantized Qwen model itself runs through its platform inference engine, not through Python.
+React and JavaScript handle screens and platform SDK calls. A thin storage adapter mirrors Python SQLite commits to the device’s existing localStorage keys, preserving backward compatibility and reload persistence. Python owns the app’s data operations, deterministic coaching, intent and prompt policy, safety checks, personalization, workout and recovery analysis, schedule selection, XP rules, nutrition calculations, notifications, wearable aggregation, and domain catalogs. The quantized Qwen model itself runs through its platform inference engine, not through Python; JavaScript/native code is only the inference bridge.
 
 The API listens on loopback only. Its food values are labeled reference estimates; confirm portions and nutrition against the product label or recipe.
 

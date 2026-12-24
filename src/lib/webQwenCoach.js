@@ -1,14 +1,14 @@
 const WEB_MODEL_ID = "onnx-community/Qwen3-0.6B-ONNX";
 const WEB_MODEL_DTYPE = "q4f16";
-const WEB_MODEL_CACHE_KEY = "web_qwen_model_ready_v1";
+const WEB_MODEL_CACHE_KEY = "gymtrainer_ai_model_ready_v1";
 const MAX_NEW_TOKENS = 192;
 async function createWebGenerator(onProgress) {
     if (!window.isSecureContext) {
-        throw new Error("Qwen in a browser needs HTTPS (or localhost) and WebGPU. This local network preview uses HTTP; the built-in offline coach still works.");
+        throw new Error("GymTrainerAi in a browser needs HTTPS (or localhost) and WebGPU. This local network preview uses HTTP; the built-in offline coach still works.");
     }
     const gpu = navigator.gpu;
     if (!gpu)
-        throw new Error("Qwen on the web needs a browser with WebGPU. Try a current Chrome or Edge browser.");
+        throw new Error("GymTrainerAi on the web needs a browser with WebGPU. Try a current Chrome or Edge browser.");
     const adapter = await gpu.requestAdapter();
     if (!adapter)
         throw new Error("This browser could not start a WebGPU adapter. The offline coach is still available.");
@@ -68,7 +68,7 @@ export const replyWithWebQwen = async (prompt) => {
             ? content.map(part => typeof part === "string" ? part : "text" in part && typeof part.text === "string" ? part.text : "").join("")
             : "";
     if (!answer?.trim())
-        throw new Error("Qwen returned an empty answer.");
+        throw new Error("GymTrainerAi returned an empty answer.");
     return answer.trim();
 };
 export const forgetWebQwen = () => {

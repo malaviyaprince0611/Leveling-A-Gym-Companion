@@ -1,10 +1,9 @@
 import { useState, useRef, useEffect } from "react";
-import { ArrowLeft, Send, User, Sparkles, Zap, MessageSquare, Trash2, Check } from "lucide-react";
+import { ArrowLeft, Send, User, Zap, MessageSquare, Trash2, Check } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { coachProviders } from "@/lib/offlineCoachProvider";
-import { getAgeBand } from "@/lib/growthTypes";
-import { chatDB, getQuestPeriod, growthDB, habitDB, supplementDB } from "@/lib/localDatabase";
+import { chatDB, growthDB, habitDB, supplementDB } from "@/lib/localDatabase";
 import { getPersona } from "@/lib/aiPersonas";
 import { usageAnalytics } from "@/lib/usageAnalytics";
 import { getTodayActivity } from "@/lib/activityHealth";
@@ -12,11 +11,10 @@ import { getWorkoutHistory } from "@/lib/workoutUtils";
 import { getCoachRuntimeStatus, isMalformedOnDeviceReply, isOnDeviceCoachEnabled } from "@/lib/onDeviceCoach";
 import { bodyStatsHistoryDB } from "@/lib/localDatabase";
 import { getLocalDateKey, getNutritionEntries } from "@/lib/foodDatabase";
-import { getTrainingDays, getTrainingMode, WEEKDAYS } from "@/lib/trainingSchedule";
-import { getCalorieGoalBlockReason, getDailyCalorieGoal, getProteinGoal } from "@/lib/calorieGoals";
+import { getTrainingDays, getTrainingMode } from "@/lib/trainingSchedule";
 import { getScheduledWorkout } from "@/lib/trainingProgram";
-import { questTemplates } from "@/lib/growthTemplates";
 import { proposeGoalFromRequest } from "@/lib/coachGoalAction";
+import { runPythonCore } from "@/lib/pythonRuntime";
 const ChatRoom = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -36,121 +34,29 @@ const ChatRoom = () => {
     const [onDeviceEnabled] = useState(isOnDeviceCoachEnabled);
     const [coachStatus, setCoachStatus] = useState(getCoachRuntimeStatus);
     const activeWorkoutContext = location.state?.activeWorkout;
-    const buildActivityContext = () => {
-        const today = getTodayActivity();
-        const sessions = getWorkoutHistory().filter(item => Date.now() - new Date(item.date).getTime() < 7 * 86400000);
-        const trainingDays = getTrainingDays(auth.profile?.gymFrequency || (auth.profile?.activityLevel === "Beginner" ? 3 : auth.profile?.activityLevel === "Advanced" ? 5 : 4));
-        const scheduledWorkout = getScheduledWorkout(trainingDays, new Date().getDay(), getTrainingMode());
-        const isScheduledTrainingDay = Boolean(scheduledWorkout);
-        const schedule = trainingDays.length
-            ? WEEKDAYS.filter(day => trainingDays.includes(day.index)).map(day => day.short).join(", ")
-            : "no training days selected";
-        const lines = [
-            today?.steps != null ? `Steps: ${today.steps}` : "Steps: not synced",
-            today?.activeMinutes != null ? `Recorded exercise minutes: ${today.activeMinutes}` : "Exercise minutes: not synced",
-            today?.activeCaloriesKcal != null ? `Device-reported active calories: ${today.activeCaloriesKcal} kcal` : "Device active calories: not synced",
-            today?.sleepHours != null ? `Sleep last night: ${today.sleepHours} hours` : "Sleep last night: not synced",
-            `Logged workouts in last 7 days: ${sessions.length}`,
-            `Saved weekly schedule: ${schedule}; today is a ${isScheduledTrainingDay ? "planned training" : "rest"} day`,
-            scheduledWorkout ? `Today's planned focus: ${scheduledWorkout.focus}` : "Today's plan: recovery; no makeup session is scheduled",
-            `Equipment setting: ${getTrainingMode() === "home" ? "home/bodyweight" : "gym"}`,
-            `Habits today: ${habitDB.getAll().filter(habit => !habit.isBad && habit.tab === "Good" && habit.completionHistory?.includes(getLocalDateKey())).length}/${habitDB.getAll().filter(habit => !habit.isBad && habit.tab === "Good").length} positive habits checked off`,
-            ...(activeWorkoutContext ? [`In-progress session: ${activeWorkoutContext.name} — ${activeWorkoutContext.exercises.filter(exercise => exercise.completed >= exercise.sets).length}/${activeWorkoutContext.exercises.length} exercises marked complete`] : []),
-            today ? `Activity source: ${today.source}` : "No wearable data saved today",
-        ];
-        return lines.join("\n");
-    };
-    const buildPersonalCoachContext = () => {
-        const workouts = getWorkoutHistory().slice(-4);
-        const savedWorkouts = workouts.map(workout => {
-            const completed = workout.exercises.filter(exercise => exercise.completed || exercise.sets.length > 0);
-            const exerciseNotes = completed.slice(0, 5).map(exercise => {
-                const reps = exercise.sets.reduce((sum, set) => sum + (set.reps || 0), 0);
-                const knownLoads = exercise.sets.map(set => set.weight).filter(weight => weight > 0);
-                return workout.type === "Cardio"
-                    ? `${exercise.name} (${exercise.durationMinutes ?? 0} min)`
-                    : `${exercise.name} (${exercise.sets.length || exercise.targetSets} sets, ${reps || exercise.targetReps * exercise.targetSets} planned/recorded reps${knownLoads.length ? `, up to ${Math.max(...knownLoads)} kg` : ", external load not recorded"})`;
-            }).join(", ");
-            return `${workout.workoutName}: ${exerciseNotes || `${completed.length} completed exercises`}, ${workout.duration} min (${new Date(workout.date).toLocaleDateString()})`;
-        });
-        const inProgress = activeWorkoutContext
-            ? `In-progress ${activeWorkoutContext.name}: ${activeWorkoutContext.exercises.map(exercise => `${exercise.name} ${exercise.sets}×${activeWorkoutContext.type === "Cardio" ? `${exercise.durationMinutes ?? exercise.reps} min` : `${exercise.reps} reps`}${exercise.completed >= exercise.sets ? " (done)" : ""}`).join(", ")}`
-            : "";
-        const recentWorkouts = [inProgress, ...savedWorkouts].filter(Boolean).join("; ") || "No workout sessions logged yet.";
-        const since = getLocalDateKey(new Date(Date.now() - 7 * 86400000));
-        const foodEntries = getNutritionEntries();
-        const recentFoods = foodEntries
-            .filter(food => food.checked && (food.date || "") >= since)
-            .slice(-6)
-            .map(food => `${food.name} (${food.calories} kcal, ${food.protein} g protein; recorded entry)`)
-            .join("; ");
-        const todayFoods = foodEntries.filter(food => food.checked && food.date === getLocalDateKey());
-        const todayCalories = todayFoods.reduce((sum, food) => sum + (food.calories || 0), 0);
-        const todayProtein = todayFoods.reduce((sum, food) => sum + (food.protein || 0), 0);
-        const todaySupplements = auth.profile && auth.profile.age >= 18 ? supplementDB.getByDate(getLocalDateKey()).filter(item => item.taken) : [];
-        const supplementProtein = todaySupplements.filter(item => item.category === "protein").reduce((sum, item) => sum + (item.proteinGrams || 0), 0);
-        const creatineLogged = todaySupplements.filter(item => item.category === "creatine").reduce((sum, item) => sum + (item.creatineGrams || 0), 0);
-        const calorieGoal = getDailyCalorieGoal(auth.profile);
-        const proteinGoal = getProteinGoal(auth.profile);
-        const todayFuel = calorieGoal
-            ? `Today so far: ${Math.round(todayCalories)}/${calorieGoal.targetCalories} estimated kcal (${calorieGoal.mode} goal); ${Math.round(todayProtein + supplementProtein)}/${proteinGoal || 0} g protein logged from food and protein-label grams.`
-            : auth.profile && auth.profile.age < 18
-                ? `Today so far: ${todayFoods.length} foods logged; no calorie target is used for users under 18.`
-                : `Today so far: ${Math.round(todayCalories)} estimated kcal and ${Math.round(todayProtein + supplementProtein)} g protein logged from food and label grams. ${getCalorieGoalBlockReason(auth.profile) || "No calorie target until valid adult measurements are saved."}`;
-        const ageBand = getAgeBand(auth.profile?.age || 18);
-        const trainingDays = getTrainingDays(auth.profile?.gymFrequency || (auth.profile?.activityLevel === "Beginner" ? 3 : auth.profile?.activityLevel === "Advanced" ? 5 : 4));
-        const stats = bodyStatsHistoryDB.getAll().slice(-4);
-        const validHeight = auth.profile?.height && auth.profile.height >= 120 && auth.profile.height <= 230 ? auth.profile.height : null;
-        const validWeight = auth.profile?.weight && auth.profile.weight >= 30 && auth.profile.weight <= 350 ? auth.profile.weight : null;
-        const currentBmi = ageBand === "adult" && validHeight && validWeight ? (validWeight / ((validHeight / 100) ** 2)).toFixed(1) : null;
-        const previousWeight = stats.length >= 2 ? stats[stats.length - 2].weight : null;
-        const loggedTrend = previousWeight !== null && validWeight !== null
-            ? `Last saved change: ${previousWeight} kg to ${validWeight} kg (${validWeight - previousWeight > 0 ? "+" : ""}${(validWeight - previousWeight).toFixed(1)} kg)`
-            : "A weight trend needs at least two dated measurements";
-        const bodyStats = ageBand === "adult"
-            ? [`Current profile: ${validHeight ? `${validHeight} cm` : "height not saved"}, ${validWeight ? `${validWeight} kg` : "weight not saved"}`, currentBmi ? `BMI ${currentBmi} (screening estimate only, not a training target)` : "BMI unavailable", loggedTrend, `Recent dated entries: ${stats.map(entry => `${entry.date} ${entry.weight} kg${entry.height ? ` / ${entry.height} cm` : ""}`).join("; ") || "none"}`].join(". ")
-            : undefined;
-        const preferences = [
-            `${trainingDays.length} selected training days per week`,
-            `training days: ${WEEKDAYS.filter(day => trainingDays.includes(day.index)).map(day => day.name).join(", ") || "none"}`,
-            `saved weekly focus: ${WEEKDAYS.map(day => `${day.short} ${getScheduledWorkout(trainingDays, day.index, getTrainingMode())?.focus || "rest"}`).join("; ")}`,
-            `equipment: ${getTrainingMode() === "home" ? "home/bodyweight" : "gym"}`,
-            auth.profile?.workoutDayType && auth.profile.workoutDayType !== "other" ? `current focus: ${auth.profile.workoutDayType}` : "",
-        ].filter(Boolean).join("; ");
-        const growthState = growthDB.getState();
-        const activeGoals = growthState.goals.filter(goal => !goal.completedAt);
-        const recentCompletions = growthState.completions.filter(item => {
-            const age = Date.now() - new Date(item.completedAt).getTime();
-            return age >= 0 && age <= 7 * 86400000;
-        });
-        const completionCounts = recentCompletions.reduce((counts, item) => {
-            counts[item.domain] = (counts[item.domain] || 0) + 1;
-            return counts;
-        }, {});
-        const activeGoalSummary = activeGoals.length
-            ? activeGoals.slice(0, 8).map(goal => `${goal.domain}: ${goal.title} (${goal.cadence})`).join("; ")
-            : "none saved";
-        const questSummary = Object.entries(completionCounts).length
-            ? Object.entries(completionCounts).map(([domain, count]) => `${domain}: ${count} quest${count === 1 ? "" : "s"}`).join("; ")
-            : "no quest completions saved in the last 7 days";
-        const completedQuestKeys = new Set(growthState.completions.map(item => `${item.templateId}:${item.period}`));
-        const questProgress = [...new Set(questTemplates.map(template => template.domain))].map(domain => {
-            const available = questTemplates.filter(template => template.domain === domain && template.ageBands.includes(ageBand));
-            const isComplete = (template) => completedQuestKeys.has(`${template.id}:${getQuestPeriod(template.cadence)}`);
-            const completed = available.filter(isComplete).length;
-            const next = available.find(template => !isComplete(template));
-            return `${domain} ${completed}/${available.length}${next ? `; next: ${next.title}` : "; all available quests cleared"}`;
-        }).join(" | ");
-        const growthContext = `Active goals: ${activeGoalSummary}. Quest completions in the last 7 days: ${questSummary}. This-period quest progress across domains: ${questProgress || "not available"}.`;
-        return {
-            recentWorkouts,
-            nutritionSummary: `${todayFuel} ${recentFoods || "No food entries recorded in the last 7 days."} Today's supplement log: ${supplementProtein} g protein from label${creatineLogged ? `; ${creatineLogged} g creatine recorded (tracking only)` : ""}. Calories from device activity are not added to food intake or calorie goals.`,
-            bodyStats,
-            preferences,
-            growthContext,
-            activeGoals,
-        };
-    };
+    const buildPersonalCoachContext = () => runPythonCore("buildCoachContext", {
+        profile: auth.profile,
+        today: getLocalDateKey(),
+        now: new Date().toISOString(),
+        workouts: getWorkoutHistory(),
+        foods: getNutritionEntries(),
+        supplements: supplementDB.getAll(),
+        bodyStats: bodyStatsHistoryDB.getAll(),
+        wearable: getTodayActivity(),
+        habits: habitDB.getAll(),
+        growth: growthDB.getState(),
+        trainingDays: getTrainingDays(auth.profile?.gymFrequency || (auth.profile?.activityLevel === "Beginner" ? 3 : auth.profile?.activityLevel === "Advanced" ? 5 : 4)),
+        trainingMode: getTrainingMode(),
+        activeWorkout: activeWorkoutContext,
+        todaySchedule: getScheduledWorkout(
+            getTrainingDays(auth.profile?.gymFrequency || (auth.profile?.activityLevel === "Beginner" ? 3 : auth.profile?.activityLevel === "Advanced" ? 5 : 4)),
+            new Date().getDay(),
+            getTrainingMode(),
+        ),
+        questTemplates: runPythonCore("appCatalogs").questTemplates,
+        foodCatalogEntries: runPythonCore("foodsForDiet", { dietType: auth.profile?.dietType || "nonveg" }).slice(0, 5),
+        conversation: messagesRef.current,
+    });
     const updateMessages = (next) => {
         messagesRef.current = next;
         setMessages(next);
@@ -171,7 +77,7 @@ const ChatRoom = () => {
         const welcome = {
             id: "welcome-" + persona.id,
             role: "assistant",
-            content: `${timeGreeting}${auth.profile ? `, ${auth.profile.name}` : ""}! 👋\n\nI'm **${persona.name}** — ${persona.tagline}.\n\nI'm an offline coach that uses your saved profile and activity where available. Keep sending messages, and try follow-ups like **“more”** or **“why?”**.`,
+            content: `${timeGreeting}${auth.profile ? `, ${auth.profile.name}` : ""}.\n\nI'm **${persona.name}**. ${persona.tagline}.\n\nI'm an offline coach that uses your saved profile and activity where available. Keep sending messages, and try follow-ups like **“more”** or **“why?”**.`,
             timestamp: new Date().toISOString(),
         };
         updateMessages([welcome]);
@@ -235,10 +141,10 @@ const ChatRoom = () => {
             const personalContext = buildPersonalCoachContext();
             const goalAction = proposeGoalFromRequest(next.text, {
                 personaId: persona.id,
-                ageBand: getAgeBand(auth.profile?.age || 18),
-                trainingDayCount: getTrainingDays(auth.profile?.gymFrequency || (auth.profile?.activityLevel === "Beginner" ? 3 : auth.profile?.activityLevel === "Advanced" ? 5 : 4)).length,
-                trainingDayNames: WEEKDAYS.filter(day => getTrainingDays(auth.profile?.gymFrequency || (auth.profile?.activityLevel === "Beginner" ? 3 : auth.profile?.activityLevel === "Advanced" ? 5 : 4)).includes(day.index)).map(day => day.name),
-                loggedMealDaysThisWeek: new Set(getNutritionEntries().filter(food => food.checked && (food.date || "") >= getLocalDateKey(new Date(Date.now() - 7 * 86400000))).map(food => food.date)).size,
+                ageBand: personalContext.ageBand,
+                trainingDayCount: personalContext.trainingDayCount,
+                trainingDayNames: personalContext.trainingDayNames,
+                loggedMealDaysThisWeek: personalContext.loggedMealDaysThisWeek,
                 activeGoals: personalContext.activeGoals,
             });
             const goalActionReply = goalAction
@@ -250,12 +156,12 @@ const ChatRoom = () => {
                 const request = {
                     message: next.text,
                     conversation: next.context.map(({ role, content }) => ({ role, content })),
-                    ageBand: getAgeBand(auth.profile?.age || 18),
+                    ageBand: personalContext.ageBand,
                     locale: "en",
                     personaId: persona.id,
                     profileContext: auth.profile,
                     workoutMode: getTrainingMode(),
-                    activityContext: buildActivityContext(),
+                    activityContext: personalContext.activityContext,
                     ...personalContext,
                 };
                 const responsePromise = goalActionReply ? Promise.resolve(goalActionReply) : coachProviders.reply(request);
@@ -342,15 +248,15 @@ const ChatRoom = () => {
               <h1 className="text-sm font-semibold flex items-center gap-1 text-foreground">
                 {persona.name} <Sparkles size={12} className={persona.accentText}/>
               </h1>
-              <p className="text-[10px] text-muted-foreground">{persona.tagline}</p>
+              <p className="text-xs text-muted-foreground">{persona.tagline}</p>
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <button onClick={clearChat} className="p-2 rounded-lg bg-secondary hover:bg-destructive/20 transition-all" title="Clear chat">
               <Trash2 size={14} className="text-muted-foreground"/>
             </button>
-            <div className={`flex items-center gap-1 text-[10px] font-medium ${persona.accentBg} ${persona.accentText} px-2 py-1 rounded-full`} title={coachStatus.message || "Your coaching stays on this device."}>
-              <Zap size={10}/> {coachStatus.provider === "on-device" ? "Qwen · on this device" : coachStatus.provider === "python-core" ? "Python offline coach" : onDeviceEnabled && (auth.profile?.age || 18) >= 18 ? "Built-in coach · Qwen fallback" : "Built-in offline coach"}
+            <div className={`flex items-center gap-1.5 text-[11px] font-medium ${persona.accentBg} ${persona.accentText} px-2.5 py-1.5 rounded-full`} title={coachStatus.message || "Your coaching stays on this device."}>
+              <Zap size={12}/> {coachStatus.provider === "on-device" ? "GymTrainerAi · on this device" : coachStatus.provider === "python-core" ? "Python offline coach" : onDeviceEnabled && (auth.profile?.age || 18) >= 18 ? "Built-in coach · local fallback" : "Built-in offline coach"}
             </div>
           </div>
         </div>
@@ -371,9 +277,9 @@ const ChatRoom = () => {
                 : `${persona.sendBg} ${persona.sendText} rounded-br-md`}`}>
               <div className={`text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${msg.role === "assistant" ? "text-foreground" : ""}`}>{renderMessage(msg.content)}</div>
               {msg.goalProposal && (<button onClick={() => saveProposedGoal(msg.id)} disabled={msg.goalSaved} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:cursor-default disabled:bg-primary/15 disabled:text-primary">
-                  {msg.goalSaved ? <><Check size={14}/> Saved to Growth</> : <><Sparkles size={14}/> Save goal to Growth</>}
+                  {msg.goalSaved ? <><Check size={14}/> Saved to Growth</> : <><MessageSquare size={14}/> Save goal to Growth</>}
                 </button>)}
-              <p className={`text-[9px] mt-1.5 ${msg.role === "assistant" ? "text-muted-foreground" : "opacity-70"}`}>{formatTime(msg.timestamp)}</p>
+              <p className={`text-[11px] mt-2 ${msg.role === "assistant" ? "text-muted-foreground" : "opacity-70"}`}>{formatTime(msg.timestamp)}</p>
             </div>
           </div>))}
 
@@ -395,11 +301,11 @@ const ChatRoom = () => {
 
       {/* Quick suggestions */}
       <div className="shrink-0 px-4 pb-2">
-          <p className="text-[10px] text-muted-foreground mb-2 flex items-center gap-1">
-            <MessageSquare size={10}/> Explore a topic
+          <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
+            <MessageSquare size={13}/> Explore a topic
           </p>
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {persona.suggestions.map((s) => (<button key={s} onClick={() => sendMessage(s)} className="text-[11px] px-3 py-1.5 rounded-full bg-secondary hover:bg-secondary/80 text-foreground transition-all border border-border hover:border-primary/30 whitespace-nowrap flex-shrink-0">
+            {persona.suggestions.map((s) => (<button key={s} onClick={() => sendMessage(s)} className="min-h-10 text-xs px-3 rounded-full bg-secondary hover:bg-secondary/80 text-foreground transition-colors border border-border hover:border-primary/30 whitespace-nowrap flex-shrink-0">
                 {s}
               </button>))}
           </div>

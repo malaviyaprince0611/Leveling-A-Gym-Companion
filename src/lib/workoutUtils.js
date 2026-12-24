@@ -1,24 +1,15 @@
 // Storage remains browser-owned; workout calculations and recommendations run in Python.
-import { getTrainingDays } from "@/lib/trainingSchedule";
+import { workoutLogDB } from "@/lib/localDatabase";
 import { runPythonCore } from "@/lib/pythonRuntime";
-
-const readStoredHistory = () => {
-    try {
-        const saved = localStorage.getItem("workout_history");
-        return saved ? JSON.parse(saved) : [];
-    }
-    catch {
-        return [];
-    }
-};
+import { getTrainingDays } from "@/lib/trainingSchedule";
 
 export function getWorkoutHistory() {
-    return runPythonCore("workoutHistory", { history: readStoredHistory() });
+    return runPythonCore("workoutHistory", { history: workoutLogDB.getAll() });
 }
 
 export function saveWorkoutLog(log) {
     const history = runPythonCore("saveWorkoutLog", { history: getWorkoutHistory(), log });
-    localStorage.setItem("workout_history", JSON.stringify(history));
+    workoutLogDB.save(history);
 }
 
 export function getPreviousPerformance(exerciseName) {

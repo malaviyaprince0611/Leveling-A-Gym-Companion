@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, HashRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -20,7 +19,6 @@ import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
 const AppRouter = Capacitor.isNativePlatform() ? HashRouter : BrowserRouter;
-const queryClient = new QueryClient();
 class RouteErrorBoundary extends Component {
     constructor() {
         super(...arguments);
@@ -87,8 +85,7 @@ const AppRoutes = () => {
       {auth.isLoggedIn && auth.hasCompletedOnboarding && !location.pathname.startsWith("/chat/") && <BottomNav />}
     </>);
 };
-const App = () => (<QueryClientProvider client={queryClient}>
-    <TooltipProvider>
+const App = () => (<TooltipProvider>
       <AuthProvider>
         <XPProvider>
           <Toaster />
@@ -98,6 +95,5 @@ const App = () => (<QueryClientProvider client={queryClient}>
           </AppRouter>
         </XPProvider>
       </AuthProvider>
-    </TooltipProvider>
-  </QueryClientProvider>);
+    </TooltipProvider>);
 export default App;
