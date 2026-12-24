@@ -1,5 +1,6 @@
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable, Transform } from "node:stream";
@@ -11,12 +12,27 @@ const target = resolve(root, "android/app/src/main/assets/models/qwen3_0.6b_noth
 const temporary = `${target}.download`;
 const minimumBytes = 300 * 1024 * 1024;
 const maximumBytes = 400 * 1024 * 1024;
+// SHA-256 of the reviewed LiteRT model artifact. Update only when the model
+// release is deliberately reviewed and the artifact is intentionally changed.
+const expectedSha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139";
+
+const sha256File = file => new Promise((resolveHash, reject) => {
+  const hash = createHash("sha256");
+  const input = createReadStream(file);
+  input.on("data", chunk => hash.update(chunk));
+  input.on("error", reject);
+  input.on("end", () => resolveHash(hash.digest("hex")));
+});
 
 try {
   const existing = await stat(target).catch(() => null);
   if (existing && existing.size >= minimumBytes && existing.size <= maximumBytes) {
-    console.log(`Bundled Qwen model already present (${(existing.size / 1024 / 1024).toFixed(0)} MB).`);
-    process.exit(0);
+    const existingHash = await sha256File(target);
+    if (existingHash === expectedSha256) {
+      console.log(`Bundled Qwen model verified (${(existing.size / 1024 / 1024).toFixed(0)} MB, SHA-256 matched).`);
+      process.exit(0);
+    }
+    console.warn("The existing Qwen model did not match the reviewed SHA-256; downloading a verified replacement before updating it.");
   }
 
   await mkdir(dirname(target), { recursive: true });
@@ -30,9 +46,11 @@ try {
 
   let downloaded = 0;
   let lastReport = 0;
+  const modelHash = createHash("sha256");
   const reportProgress = new Transform({
     transform(chunk, _encoding, callback) {
       downloaded += chunk.length;
+      modelHash.update(chunk);
       const now = Date.now();
       if (now - lastReport > 3000) {
         const percent = expectedBytes ? ` ${Math.min(100, Math.round(downloaded / expectedBytes * 100))}%` : "";
@@ -45,6 +63,9 @@ try {
   await pipeline(Readable.fromWeb(response.body), reportProgress, createWriteStream(temporary));
   if (downloaded < minimumBytes || downloaded > maximumBytes || (expectedBytes && downloaded !== expectedBytes)) {
     throw new Error(`The model download was incomplete or had an unexpected size (${downloaded} bytes).`);
+  }
+  if (modelHash.digest("hex") !== expectedSha256) {
+    throw new Error("The model download did not match the reviewed SHA-256; refusing to install it.");
   }
   await rename(temporary, target);
   console.log(`\nQwen is ready for the Android APK (${(downloaded / 1024 / 1024).toFixed(0)} MB).`);

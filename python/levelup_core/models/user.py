@@ -10,11 +10,13 @@ class UserProfile:
     gender: Optional[str] = None
     goal: Optional[str] = None
     activityLevel: Optional[str] = None
+    trainingMode: Optional[str] = None
     dietType: Optional[str] = None
     bodyType: Optional[str] = None
     height: Optional[float] = None
     weight: Optional[float] = None
     gymFrequency: Optional[int] = None
+    proteinGoal: Optional[float] = None
     carbsGoal: Optional[int] = None
     sleepHours: Optional[float] = None
     waterIntake: Optional[float] = None

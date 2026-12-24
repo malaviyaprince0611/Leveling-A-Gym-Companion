@@ -1,112 +1,193 @@
-import { Apple, ArrowRight, CalendarDays, Dumbbell, MessageCircle, Sparkles } from "lucide-react";
-import { useMemo } from "react";
+import { useState } from "react";
+import { Apple, ArrowRight, CalendarDays, Droplets, Dumbbell, MessageCircle, Plus, Trophy } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { getLocalDateKey, normalizeFoodEntries } from "@/lib/foodDatabase";
+import { getLocalDateKey, getNutritionEntries } from "@/lib/foodDatabase";
 import { getWorkoutHistory } from "@/lib/workoutUtils";
+import { getTrainingDays } from "@/lib/trainingSchedule";
 import LevelUpAnimation from "@/components/LevelUpAnimation";
 import XPNotification from "@/components/XPNotification";
 import ActivityStatsCard from "@/components/ActivityStatsCard";
 import HomeBodyMeasurements from "@/components/HomeBodyMeasurements";
-import { getSupplementTotals } from "@/lib/localDatabase";
-import { getCalorieGoalBlockReason, getDailyCalorieGoal, getProteinGoal } from "@/lib/calorieGoals";
+import { dailyStatsDB, supplementDB } from "@/lib/localDatabase";
+import { runPythonCore } from "@/lib/pythonRuntime";
+
 const Dashboard = () => {
     const { profile } = useAuth();
     const navigate = useNavigate();
+    const [, setRefreshTick] = useState(0);
     const today = getLocalDateKey();
-    const weekStart = useMemo(() => {
-        const date = new Date();
-        date.setHours(0, 0, 0, 0);
-        date.setDate(date.getDate() - 6);
-        return date;
-    }, [today]);
-    const workoutHistory = getWorkoutHistory().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const workoutsThisWeek = workoutHistory.filter(log => new Date(log.date) >= weekStart).length;
-    const todayMeals = (() => {
-        try {
-            return normalizeFoodEntries(JSON.parse(localStorage.getItem("nutrition_foods") || "[]"), today)
-                .filter(food => food.date === today && food.checked);
+    const workoutHistory = getWorkoutHistory();
+    const summary = runPythonCore("dashboardSummary", {
+        profile, date: today, now: new Date().toISOString(), foods: getNutritionEntries(),
+        supplements: supplementDB.getAll(), workouts: workoutHistory,
+    });
+    const { mealTimesLogged, foodMacros, supplementTotals, proteinLogged, proteinTarget,
+        carbTarget, proteinProgressPercent, carbProgressPercent, workoutsThisWeek, lastWorkout } = summary;
+    const isAdult = !profile || (profile.age ?? 18) >= 18;
+    const targetDays = getTrainingDays(profile?.gymFrequency || (profile?.activityLevel === "Advanced" ? 5 : profile?.activityLevel === "Intermediate" ? 4 : 3)).length;
+    const weekCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    let weeklyVolumeKg = 0;
+    let bestLift = null;
+    for (const log of workoutHistory) {
+        const logTime = new Date(log.date).getTime();
+        const isThisWeek = Number.isFinite(logTime) && logTime >= weekCutoff;
+        for (const ex of log.exercises || []) {
+            for (const set of ex.sets || []) {
+                const weight = Number(set.weight) || 0;
+                const reps = Number(set.reps) || 0;
+                if (weight > 0 && reps > 0) {
+                    if (isThisWeek)
+                        weeklyVolumeKg += weight * reps;
+                    if (!bestLift || weight > bestLift.weight)
+                        bestLift = { name: ex.name, weight, isThisWeek };
+                }
+            }
         }
-        catch {
-            return [];
-        }
-    })();
-    const foodMacros = todayMeals.reduce((sum, food) => ({ calories: sum.calories + (food.calories || 0), protein: sum.protein + food.protein, carbs: sum.carbs + food.carbs }), { calories: 0, protein: 0, carbs: 0 });
-    const supplementTotals = profile?.age && profile.age >= 18 ? getSupplementTotals(today) : { proteinGrams: 0, creatineGrams: 0 };
-    const proteinLogged = foodMacros.protein + supplementTotals.proteinGrams;
-    const proteinTarget = getProteinGoal(profile);
-    const calorieGoal = getDailyCalorieGoal(profile);
-    const hasNutritionTargetBlock = Boolean(getCalorieGoalBlockReason(profile));
-    const carbTarget = !hasNutritionTargetBlock && profile?.carbsGoal && profile.carbsGoal >= 50 && profile.carbsGoal <= 700 ? profile.carbsGoal : !hasNutritionTargetBlock && calorieGoal && proteinTarget ? Math.max(50, Math.round((calorieGoal.targetCalories - proteinTarget * 4 - calorieGoal.targetCalories * 0.3) / 4)) : null;
-    const firstName = profile?.name?.trim().split(/\s+/)[0]?.replace(/[.,!?]+$/, "") || "there";
-    const lastWorkout = workoutHistory[0];
+    }
+    const todayStats = dailyStatsDB.getToday();
+    const waterMl = Number(todayStats?.waterMl) || 0;
+    const quickAddWater = () => {
+        dailyStatsDB.updateToday({ waterMl: waterMl + 250 });
+        setRefreshTick(tick => tick + 1);
+    };
+    const quickAddProtein = () => {
+        supplementDB.add({
+            id: `quick-protein-${Date.now()}`,
+            name: "Quick protein",
+            category: "protein",
+            proteinGrams: 20,
+            date: today,
+            taken: true,
+        });
+        setRefreshTick(tick => tick + 1);
+    };
     const lastWorkoutLabel = lastWorkout
         ? new Date(lastWorkout.date).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })
         : "Your first session is next";
-    return (<main className="mx-auto max-w-3xl space-y-5 px-4 pb-28 pt-6">
+    return (<main className="mx-auto max-w-5xl space-y-6 px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6">
       <LevelUpAnimation />
       <XPNotification />
 
       <header className="flex items-start justify-between gap-3">
         <div>
-          <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-primary"><Sparkles size={12}/> Your gym companion</p>
-          <h1 className="mt-2 text-2xl font-bold">Hey {firstName}.</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Let’s make your next gym visit feel simple.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Your gym companion</p>
         </div>
-        <button onClick={() => navigate("/profile")} className="rounded-full border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground">Profile</button>
+        <button onClick={() => navigate("/profile")} className="rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent">Profile</button>
       </header>
 
-      <section className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/15 via-card to-card p-5 card-shadow">
-        <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-primary/10 blur-3xl"/>
-        <div className="relative">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">Your next step</p>
-          <h2 className="mt-2 max-w-sm text-xl font-bold">Start with a beginner full-body workout</h2>
-          <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground">A short, guided plan. No fitness experience or complicated split needed. Choose a comfortable weight and learn as you go.</p>
-          <button onClick={() => navigate("/gym")} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90">
-            <Dumbbell size={17}/> See today’s workout <ArrowRight size={15}/>
+      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 sm:p-8">
+        <div className="absolute inset-y-0 left-0 w-1 bg-foreground" aria-hidden="true"/>
+        <div className="relative pl-2">
+          <p className="text-xs font-medium text-muted-foreground">Your next step</p>
+          <h2 className="mt-3 max-w-xl text-xl font-semibold tracking-tight sm:text-2xl">Start with a beginner full-body workout</h2>
+          <p className="mt-3 max-w-md text-sm text-muted-foreground">A short, guided plan. No fitness experience or complicated split needed. Choose a comfortable weight and learn as you go.</p>
+          <button onClick={() => navigate("/gym")} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            <Dumbbell size={16}/> See today's workout <ArrowRight size={14}/>
           </button>
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-3" aria-label="Training snapshot">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Weekly consistency and PR summary">
         <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays size={15}/><span className="text-[10px]">Sessions · last 7 days</span></div>
-          <p className="mt-2 text-2xl font-bold">{workoutsThisWeek}</p>
-          <p className="mt-1 text-[10px] text-muted-foreground">No streaks or missed-day penalties</p>
+          <div className="flex items-center gap-2 text-muted-foreground"><CalendarDays size={16}/><span className="text-xs">Weekly consistency</span></div>
+          <p className="mt-3 text-2xl font-semibold tabular-nums">{workoutsThisWeek}<span className="text-sm font-normal text-muted-foreground"> / {targetDays}</span></p>
+          <p className="mt-1 text-xs text-muted-foreground">{workoutsThisWeek >= targetDays ? "Weekly goal hit" : "Rest days are part of training"}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-muted-foreground"><Dumbbell size={15}/><span className="text-[10px]">Last workout</span></div>
-          <p className="mt-2 text-sm font-semibold">{lastWorkoutLabel}</p>
-          {lastWorkout && <p className="mt-1 truncate text-[10px] text-muted-foreground">{lastWorkout.workoutName}</p>}
+          <div className="flex items-center gap-2 text-muted-foreground"><Dumbbell size={16}/><span className="text-xs">Volume · 7 days</span></div>
+          <p className="mt-3 text-2xl font-semibold tabular-nums">{Math.round(weeklyVolumeKg).toLocaleString()}<span className="ml-1 text-xs font-normal text-muted-foreground">kg</span></p>
+          <p className="mt-1 text-xs text-muted-foreground">{weeklyVolumeKg > 0 ? "Weighted sets logged" : "Log loads to track volume"}</p>
         </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center gap-2 text-muted-foreground"><Trophy size={16}/><span className="text-xs">Best lift · PR</span></div>
+          <p className="mt-3 text-lg font-semibold tabular-nums">{bestLift ? `${bestLift.weight} kg` : "—"}</p>
+          <p className="mt-1 truncate text-xs text-muted-foreground">{bestLift ? `${bestLift.isThisWeek ? "New PR · " : ""}${bestLift.name}` : "No weighted lifts yet"}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center gap-2 text-muted-foreground"><Dumbbell size={16}/><span className="text-xs">Last workout</span></div>
+          <p className="mt-3 text-sm font-medium">{lastWorkoutLabel}</p>
+          {lastWorkout && <p className="mt-2 truncate text-xs text-muted-foreground">{lastWorkout.workoutName}</p>}
+        </div>
+      </section>
+
+      <section aria-label="Quick log" className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={quickAddWater} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left transition hover:border-primary/40">
+          <span className="flex items-center gap-2"><Droplets size={16} className="text-muted-foreground"/><span><span className="block text-xs font-semibold">+250 ml water</span><span className="block text-[11px] tabular-nums text-muted-foreground">{waterMl} ml today</span></span></span>
+          <Plus size={15} className="shrink-0 text-muted-foreground"/>
+        </button>
+        {isAdult ? <button type="button" onClick={quickAddProtein} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left transition hover:border-primary/40">
+          <span className="flex items-center gap-2"><Apple size={16} className="text-muted-foreground"/><span><span className="block text-xs font-semibold">+20 g protein</span><span className="block text-[11px] tabular-nums text-muted-foreground">{Math.round(proteinLogged)} g today</span></span></span>
+          <Plus size={15} className="shrink-0 text-muted-foreground"/>
+        </button> : <button type="button" onClick={() => navigate("/nutrition")} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left transition hover:border-primary/40">
+          <span className="flex items-center gap-2"><Apple size={16} className="text-muted-foreground"/><span><span className="block text-xs font-semibold">Open Fuel</span><span className="block text-[11px] text-muted-foreground">Log meals</span></span></span>
+          <ArrowRight size={15} className="shrink-0 text-muted-foreground"/>
+        </button>}
       </section>
 
       <ActivityStatsCard profile={profile}/>
 
       <HomeBodyMeasurements />
 
-      <section aria-label="Today's nutrition and supplements" className="space-y-3 rounded-2xl border border-border bg-card p-4">
-        <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Fuel today</p><h2 className="mt-1 text-sm font-semibold">Protein, carbs & creatine</h2></div><button onClick={() => navigate("/nutrition")} className="text-[10px] font-semibold text-primary">Open Fuel →</button></div>
-        <div className="grid grid-cols-2 gap-2"><div className="rounded-xl bg-secondary/40 p-3"><div className="flex justify-between text-[10px]"><span>Protein</span><span className="font-semibold">{Math.round(proteinLogged)}{proteinTarget ? ` / ${proteinTarget}` : ""} g{!proteinTarget ? " logged" : ""}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-background"><div className="h-full rounded-full bg-foreground" style={{ width: proteinTarget ? `${Math.min(100, proteinLogged / proteinTarget * 100)}%` : "0%" }}/></div><p className="mt-1 text-[9px] text-muted-foreground">{proteinTarget ? "Food + protein label grams" : "Logged only · no personal target"}</p></div><div className="rounded-xl bg-secondary/40 p-3"><div className="flex justify-between text-[10px]"><span>Carbs</span><span className="font-semibold">{Math.round(foodMacros.carbs)}{carbTarget ? ` / ${carbTarget}` : ""} g{!carbTarget ? " logged" : ""}</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-background"><div className="h-full rounded-full bg-foreground/70" style={{ width: carbTarget ? `${Math.min(100, foodMacros.carbs / carbTarget * 100)}%` : "0%" }}/></div><p className="mt-1 text-[9px] text-muted-foreground">From food log{carbTarget ? " · broad guide" : " · no target"}</p></div></div>
-        <div className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-[10px]"><span className="text-muted-foreground">Creatine · logged amount</span><span className="font-semibold">{supplementTotals.creatineGrams} g</span></div>
-        <p className="text-[9px] text-muted-foreground">Optional tracking estimates. Creatine is not protein. Food details and label amounts are recorded in Fuel.</p>
+      <section aria-label="Today's nutrition and supplements" className="space-y-5 rounded-2xl border border-border bg-card p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Fuel today</p>
+            <h2 className="mt-2 text-base font-semibold">Protein, carbs & creatine</h2>
+          </div>
+          <button onClick={() => navigate("/nutrition")} className="min-h-10 rounded-lg px-4 text-sm font-medium text-primary hover:bg-secondary">Open fuel</button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-secondary/50 p-3">
+            <div className="flex justify-between text-xs">
+              <span>Protein</span>
+              <span className="font-medium tabular-nums">{Math.round(proteinLogged)}{proteinTarget ? ` / ${proteinTarget}` : ""} g{!proteinTarget ? " logged" : ""}</span>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-background">
+              <div className="h-full rounded-full bg-foreground" style={{ width: `${proteinProgressPercent}%` }}/>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">{proteinTarget ? "Food + protein label grams" : "Logged only · no personal target"}</p>
+          </div>
+          <div className="rounded-xl bg-secondary/50 p-3">
+            <div className="flex justify-between text-xs">
+              <span>Carbs</span>
+              <span className="font-medium tabular-nums">{Math.round(foodMacros.carbs)}{carbTarget ? ` / ${carbTarget}` : ""} g{!carbTarget ? " logged" : ""}</span>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-background">
+              <div className="h-full rounded-full bg-foreground/70" style={{ width: `${carbProgressPercent}%` }}/>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">From food log{carbTarget ? " · broad guide" : " · no target"}</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between rounded-lg border border-border px-4 py-3 text-xs">
+          <span className="text-muted-foreground">Creatine · logged amount</span>
+          <span className="font-medium tabular-nums">{supplementTotals.creatineGrams} g</span>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">Optional tracking. Creatine is not protein. Food and label amounts are recorded in Fuel.</p>
       </section>
 
-      <button onClick={() => navigate("/nutrition")} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary/40">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Apple size={20}/></span>
-        <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Fuel your training</span><span className="mt-1 block text-xs text-muted-foreground">{todayMeals.length ? `${new Set(todayMeals.map(food => food.meal)).size} meal times logged today` : "Simple meal ideas and a food log that fits your diet"}</span></span>
-        <ArrowRight size={17} className="shrink-0 text-muted-foreground"/>
+      <button onClick={() => navigate("/nutrition")} className="flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-5 text-left hover:border-primary transition">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Apple size={18}/></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Fuel your training</span>
+          <span className="mt-2 block text-xs text-muted-foreground">{mealTimesLogged ? `${mealTimesLogged} meal times logged today` : "Simple meal ideas and a food log that fits your diet"}</span>
+        </span>
+        <ArrowRight size={16} className="shrink-0 text-muted-foreground"/>
       </button>
 
-      <section className="rounded-2xl border border-border bg-secondary/35 p-4">
+      <section className="rounded-2xl border border-border bg-card/20 p-5">
         <p className="text-sm font-semibold">New to the gym?</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Ask staff to show you how to adjust a machine. Start lighter than you think, move with control, and stop if something hurts sharply.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Ask staff to show you how to adjust a machine. Start lighter than you think, move with control, and stop if something hurts sharply.</p>
       </section>
 
-      <button onClick={() => navigate("/chat/quick-buddy")} className="flex w-full items-center gap-3 rounded-2xl border border-accent/20 bg-accent/5 p-4 text-left transition hover:border-accent/40">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><MessageCircle size={19}/></span>
-        <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Ask your personal trainer</span><span className="mt-1 block text-xs text-muted-foreground">Get help with a workout, exercise, or what to eat around training.</span></span>
-        <ArrowRight size={17} className="shrink-0 text-muted-foreground"/>
+      <button onClick={() => navigate("/chat/quick-buddy")} className="flex w-full items-center gap-4 rounded-2xl border border-border bg-card p-5 text-left hover:border-primary transition">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><MessageCircle size={18}/></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Ask your personal trainer</span>
+          <span className="mt-2 block text-xs text-muted-foreground">Get help with a workout, exercise, or what to eat around training.</span>
+        </span>
+        <ArrowRight size={16} className="shrink-0 text-muted-foreground"/>
       </button>
     </main>);
 };

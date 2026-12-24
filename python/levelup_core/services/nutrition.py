@@ -4,79 +4,74 @@ from typing import Optional
 from levelup_core.models.user import UserProfile
 
 
-def get_daily_calorie_goal(profile: Optional[UserProfile]) -> Optional[int]:
-    """Calculate daily calorie goal based on profile."""
-    if not profile or not profile.height or not profile.weight or not profile.age or not profile.gender:
+def get_daily_calorie_goal(profile: Optional[UserProfile], goal_mode: Optional[str] = None) -> Optional[int]:
+    """Return a conservative adult calorie estimate, or None when context is insufficient."""
+    if get_calorie_block_reason(profile):
         return None
 
-    # Mifflin-St Jeor equation
-    if profile.gender.lower() == "male":
-        bmr = 10 * profile.weight + 6.25 * profile.height - 5 * profile.age + 5
-    else:
-        bmr = 10 * profile.weight + 6.25 * profile.height - 5 * profile.age - 161
-
-    # Activity multiplier
-    activity_multipliers = {
-        "Sedentary": 1.2,
-        "Beginner": 1.375,
-        "Intermediate": 1.55,
-        "Advanced": 1.725,
-        "Athlete": 1.9,
-    }
-    multiplier = activity_multipliers.get(profile.activityLevel, 1.375)
-
-    tdee = bmr * multiplier
-
-    # Goal adjustment
-    goal_adjustments = {
-        "Lose Weight": -500,
-        "Lose Fat": -500,
-        "Build Muscle": 300,
-        "Gain Weight": 300,
-        "Maintain": 0,
-        "Recomposition": -100,
-        "General Fitness": 0,
-    }
-    adjustment = goal_adjustments.get(profile.goal, 0)
-
-    return round(tdee + adjustment)
+    base = 10 * profile.weight + 6.25 * profile.height - 5 * profile.age
+    sex_adjustment = 5 if profile.gender.lower() == "male" else -161 if profile.gender.lower() == "female" else 0
+    maintenance = round((base + sex_adjustment) * 1.4)
+    mode = _goal_mode(profile, goal_mode)
+    if get_calorie_block_reason(profile, mode):
+        return None
+    adjustment = {"gain": 200, "loss": -250, "maintain": 0}[mode]
+    return maintenance + adjustment
 
 
 def get_protein_goal(profile: Optional[UserProfile]) -> Optional[float]:
-    """Calculate protein goal in grams."""
-    if not profile or not profile.weight:
+    """Return a broad adult tracker guide; minors and invalid profiles get no target."""
+    if not profile or not profile.weight or profile.age is None or profile.age < 18:
         return None
+    if profile.weight < 30 or profile.weight > 350 or get_calorie_block_reason(profile):
+        return None
+    if profile.proteinGoal and 30 <= profile.proteinGoal <= 300:
+        return round(profile.proteinGoal)
+    mode = _goal_mode(profile)
+    multiplier = 1.8 if mode == "loss" else 1.6 if mode == "gain" else {
+        "beginner": 1.4, "intermediate": 1.6, "advanced": 1.8
+    }.get((profile.activityLevel or "intermediate").lower(), 1.6)
+    return round(min(profile.weight * multiplier, 180))
 
-    # 1.6-2.2g per kg for muscle building, 1.2-1.6 for maintenance
-    if profile.goal in ["Build Muscle", "Gain Weight"]:
-        return round(profile.weight * 2.0, 1)
-    elif profile.goal in ["Lose Weight", "Lose Fat", "Recomposition"]:
-        return round(profile.weight * 2.2, 1)
-    else:
-        return round(profile.weight * 1.6, 1)
+
+def _goal_mode(profile: UserProfile, requested: Optional[str] = None) -> str:
+    value = (requested or profile.goal or "").lower()
+    if value in {"loss", "deficit", "cut"} or any(term in value for term in ("lose", "loss", "cut", "fat loss")):
+        return "loss"
+    if value in {"gain", "surplus", "bulk"} or any(term in value for term in ("gain", "bulk", "build muscle")):
+        return "gain"
+    return "maintain"
 
 
-def get_calorie_block_reason(profile: Optional[UserProfile]) -> Optional[str]:
-    """Return reason why calorie goal can't be calculated."""
+def get_calorie_block_reason(profile: Optional[UserProfile], goal_mode: Optional[str] = None) -> Optional[str]:
+    """Explain why this app withholds a personalized estimate."""
     if not profile:
         return "Complete your profile to get a calorie estimate."
+    if profile.age is None:
+        return "Add your age to see whether an adult calorie estimate is appropriate."
+    if profile.age < 18:
+        return "Personalized calorie targets are hidden for users under 18."
+    if profile.age > 120:
+        return "Enter a valid age to get a calorie estimate."
     if not profile.height or profile.height < 120 or profile.height > 230:
         return "Enter a valid height (120-230 cm) to get a calorie estimate."
     if not profile.weight or profile.weight < 30 or profile.weight > 350:
         return "Enter a valid weight (30-350 kg) to get a calorie estimate."
-    if not profile.age:
-        return "Enter your age to get a calorie estimate."
-    if not profile.gender:
-        return "Select a gender to get a calorie estimate."
+    bmi = profile.weight / ((profile.height / 100) ** 2)
+    if bmi < 18.5:
+        mode = _goal_mode(profile, goal_mode)
+        prefix = "Weight-loss" if mode == "loss" else "Personalized"
+        return f"{prefix} calorie targets are hidden because the saved measurements fall below the standard adult BMI screening range. Ask a qualified health professional for individual guidance."
     return None
 
 
-def calculate_macros(profile: Optional[UserProfile], calorie_goal: Optional[int]) -> dict:
-    """Calculate macro targets from calorie goal."""
+def calculate_macros(profile: Optional[UserProfile], calorie_goal: Optional[int], protein_override: Optional[float] = None) -> dict:
+    """Calculate broad tracker macros while keeping protein separate from creatine."""
     if not calorie_goal or not profile:
         return {"protein": 0, "carbs": 0, "fat": 0}
 
-    protein_g = get_protein_goal(profile) or 0
+    protein_g = protein_override if protein_override is not None else (get_protein_goal(profile) or 0)
+    protein_g = max(0, min(float(protein_g), calorie_goal / 4))
     protein_cals = protein_g * 4
     remaining = calorie_goal - protein_cals
 

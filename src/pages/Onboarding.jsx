@@ -2,65 +2,37 @@ import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Apple, Dumbbell, Ruler, UserRound } from "lucide-react";
-const diets = [
-    { value: "veg", label: "Vegetarian" },
-    { value: "nonveg", label: "I eat both" },
-    { value: "vegan", label: "Vegan" },
-];
-const adultGoals = ["Learn gym basics", "Build strength", "Build muscle", "Gain weight gradually", "Maintain weight", "Train for fitness or fun", "Lose weight gradually"];
-const youthGoals = ["Learn to move safely", "Build healthy routines", "Improve general fitness"];
+import { runPythonCore } from "@/lib/pythonRuntime";
 const Onboarding = () => {
     const auth = useAuth();
     const navigate = useNavigate();
     const [name, setName] = useState("");
     const [age, setAge] = useState("");
-    const [goal, setGoal] = useState(adultGoals[0]);
+    const [goal, setGoal] = useState("");
     const [dietType, setDietType] = useState("nonveg");
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [height, setHeight] = useState("");
     const [weight, setWeight] = useState("");
     const [message, setMessage] = useState("");
     const parsedAge = Number(age);
-    const isYouth = Number.isFinite(parsedAge) && parsedAge < 18;
-    const isChild = Number.isFinite(parsedAge) && parsedAge < 13;
-    const goals = isYouth ? youthGoals : adultGoals;
+    const options = runPythonCore("onboardingOptions", { age: age === "" ? null : parsedAge });
+    const goals = options.goals;
+    const diets = options.diets;
+    const isYouth = options.isYouth;
+    const isChild = options.isChild;
     const finishSetup = () => {
-        if (!name.trim() || parsedAge < 5 || parsedAge > 100) {
-            setMessage("Enter your name and an age from 5 to 100.");
+        const result = runPythonCore("validateOnboarding", {
+            name, age: parsedAge, height, weight, goal: goals.includes(goal) ? goal : goals[0],
+            dietType, guardianConfirmed,
+        });
+        if (!result.ok) {
+            setMessage(result.message);
             return;
         }
-        if (isChild && !guardianConfirmed) {
-            setMessage("A parent or guardian needs to help set up this local profile.");
-            return;
-        }
-        const optionalHeight = Number(height);
-        const optionalWeight = Number(weight);
-        if (!isYouth && height && (optionalHeight < 120 || optionalHeight > 230)) {
-            setMessage("Height must be between 120 and 230 cm, or leave it blank.");
-            return;
-        }
-        if (!isYouth && weight && (optionalWeight < 30 || optionalWeight > 350)) {
-            setMessage("Weight must be between 30 and 350 kg, or leave it blank.");
-            return;
-        }
-        const profile = {
-            name: name.trim(),
-            age: parsedAge,
-            gender: "Prefer not to say",
-            height: !isYouth && height ? optionalHeight : 0,
-            weight: !isYouth && weight ? optionalWeight : 0,
-            goal: isYouth && goal === "Build muscle" ? "Healthy Growth" : goal,
-            goalMode: /gain|muscle/i.test(goal) ? "gain" : /lose/i.test(goal) ? "loss" : "maintain",
-            activityLevel: "Beginner",
-            dietType,
-            proteinGoal: 0,
-            carbsGoal: 0,
-            mealsPerDay: 3,
-        };
-        auth.completeOnboarding(profile);
+        auth.completeOnboarding(result.profile);
         navigate("/");
     };
-    return (<main className="min-h-screen bg-background px-4 py-8">
+    return (<main className="min-h-[100dvh] bg-background px-4 pb-8 pt-[max(2rem,env(safe-area-inset-top))]">
       <div className="mx-auto max-w-md space-y-5">
         <header className="space-y-2">
           <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary"><Dumbbell size={22}/></div>
@@ -78,8 +50,8 @@ const Onboarding = () => {
             <input value={age} onChange={event => {
             setAge(event.target.value);
             setMessage("");
-            if (Number(event.target.value) < 18)
-                setGoal(youthGoals[0]);
+            const nextOptions = runPythonCore("onboardingOptions", { age: Number(event.target.value) });
+            setGoal(nextOptions.goals[0]);
         }} type="number" min="5" max="100" inputMode="numeric" placeholder="Your age" className="mt-1.5 w-full rounded-xl bg-secondary px-3 py-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-primary"/>
           </label>
 
@@ -87,7 +59,7 @@ const Onboarding = () => {
 
           <fieldset>
             <legend className="text-xs font-medium text-muted-foreground">What would you like help with first?</legend>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-2 gap-2">
               {goals.map(item => <button key={item} type="button" onClick={() => setGoal(item)} aria-pressed={goal === item} className={`min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${goal === item ? "border-primary bg-primary/10 text-primary" : "border-border bg-secondary/50 text-muted-foreground"}`}>{item}</button>)}
             </div>
           </fieldset>
@@ -105,7 +77,7 @@ const Onboarding = () => {
               <label className="text-[10px] text-muted-foreground">Height · cm<input value={height} onChange={event => setHeight(event.target.value)} type="number" min="120" max="230" placeholder="Optional" className="mt-1 w-full rounded-lg bg-background px-3 py-2 text-xs text-foreground"/></label>
               <label className="text-[10px] text-muted-foreground">Weight · kg<input value={weight} onChange={event => setWeight(event.target.value)} type="number" min="30" max="350" step="0.1" placeholder="Optional" className="mt-1 w-full rounded-lg bg-background px-3 py-2 text-xs text-foreground"/></label>
             </div>
-            <p className="mt-2 text-[9px] text-muted-foreground">Measurements are not required to get a workout plan.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Measurements are not required to get a workout plan.</p>
           </details>}
         </section>
 

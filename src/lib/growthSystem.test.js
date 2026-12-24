@@ -16,14 +16,22 @@ describe("offline growth system", () => {
         expect(getQuestPeriod("daily", new Date(2026, 9, 27))).toBe("2026-10-27");
         expect(getQuestPeriod("weekly", new Date(2026, 9, 27))).toBe("week-2026-10-26");
     });
-    it("exports and restores browser-local data and rejects unrelated files", () => {
-        localStorage.setItem("habits_v2", "[]");
+    it("exports only app data, preserves unrelated origin data, and rejects invalid backups", () => {
+        localStorage.setItem("ld_habits_v2", "[]");
+        localStorage.setItem("training_days_v1", "[1,3,5]");
+        localStorage.setItem("on_device_model_path_v1", "device-model");
+        localStorage.setItem("other_app_token", "keep-me");
         const backup = createLocalBackup();
-        localStorage.setItem("test", "changed");
+        expect(backup.entries.other_app_token).toBeUndefined();
+        expect(backup.entries.training_days_v1).toBe("[1,3,5]");
+        localStorage.setItem("ld_habits_v2", "changed");
         restoreLocalBackup(backup);
-        expect(localStorage.getItem("test")).toBeNull();
-        expect(localStorage.getItem("habits_v2")).toBe("[]");
+        expect(localStorage.getItem("ld_habits_v2")).toBe("[]");
+        expect(localStorage.getItem("other_app_token")).toBe("keep-me");
+        expect(localStorage.getItem("on_device_model_path_v1")).toBe("device-model");
         expect(() => restoreLocalBackup({})).toThrow(/compatible/);
+        expect(() => restoreLocalBackup({ ...backup, entries: { unrelated: "value" } })).toThrow(/invalid data entry/);
+        expect(() => restoreLocalBackup({ ...backup, entries: { "ld_test": "x".repeat(10 * 1024 * 1024 + 1) } })).toThrow(/too large/);
     });
     it("maps ages into family friendly experience bands", () => {
         expect([8, 15, 22].map(getAgeBand)).toEqual(["child", "teen", "adult"]);

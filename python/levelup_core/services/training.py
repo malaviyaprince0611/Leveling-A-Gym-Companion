@@ -14,13 +14,14 @@ def get_weekday_name(index: int) -> str:
 
 def get_training_days(profile: Optional[UserProfile] = None, frequency: Optional[int] = None) -> List[int]:
     """Get training days as indices 0-6 based on frequency."""
-    freq = frequency or (profile.gymFrequency if profile and profile.gymFrequency else
+    freq = frequency if frequency is not None else (profile.gymFrequency if profile and profile.gymFrequency is not None else
                          3 if profile and profile.activityLevel == "Beginner" else
                          5 if profile and profile.activityLevel == "Advanced" else 4)
 
     if freq <= 0:
         return []
-    if freq >= 7:
+    freq = min(freq, 7)
+    if freq == 7:
         return list(range(7))
 
     # Evenly distribute days across the week
@@ -37,12 +38,13 @@ def get_training_mode(profile: Optional[UserProfile] = None) -> str:
     """Determine training mode from profile."""
     if not profile:
         return "full_body"
+    frequency = len(get_training_days(profile))
     if profile.goal in ["Build Muscle", "Gain Weight"]:
-        return "upper_lower" if (profile.gymFrequency or 0) >= 4 else "full_body"
+        return "upper_lower" if frequency >= 4 else "full_body"
     if profile.goal in ["Lose Weight", "Lose Fat"]:
         return "full_body"
     if profile.goal == "Recomposition":
-        return "push_pull_legs" if (profile.gymFrequency or 0) >= 5 else "upper_lower"
+        return "push_pull_legs" if frequency >= 5 else "upper_lower"
     return "full_body"
 
 

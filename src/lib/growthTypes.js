@@ -1,1 +1,2 @@
-export const getAgeBand = (age) => age < 13 ? "child" : age < 18 ? "teen" : "adult";
+export const getAgeBand = (age) => runPythonCore("ageBand", { age });
+import { runPythonCore } from "@/lib/pythonRuntime";

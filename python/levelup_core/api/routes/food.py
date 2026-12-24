@@ -1,14 +1,22 @@
 from fastapi import APIRouter
-from typing import Optional
+from pydantic import BaseModel, Field
+
+from levelup_core.services.food_db import get_food_catalog, search_foods
 
 router = APIRouter()
 
+
+class FoodSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=100)
+    diet: str = Field(default="", max_length=30)
+
+
 @router.get("/catalog")
-async def get_food_catalog():
-    # Placeholder for food catalog logic
-    return {"catalog": []}
+async def list_food_catalog(diet: str = ""):
+    catalog = get_food_catalog(diet)
+    return {"catalog": catalog, "total": len(catalog), "diet": diet or "all"}
 
 @router.post("/search")
-async def search_food(query: str):
-    # Placeholder for food search logic
-    return {"results": []}
+async def search_food(request: FoodSearchRequest):
+    results = search_foods(request.query, request.diet)
+    return {"results": results, "total": len(results)}

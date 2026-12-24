@@ -18,7 +18,7 @@ const SettingsPage = () => {
     const [modelPath, setModelPath] = useState(getOnDeviceModelPath);
     const [modelEnabled, setModelEnabled] = useState(isOnDeviceCoachEnabled);
     const [downloadProgress, setDownloadProgress] = useState(null);
-    const [healthConnected, setHealthConnected] = useState(() => !!wearableConnectionDB.get());
+    const [healthConnected] = useState(() => !!wearableConnectionDB.get());
     const isAndroid = Capacitor.getPlatform() === "android";
     const isWebVersion = Capacitor.getPlatform() === "web";
     const selectTheme = (next) => {
@@ -38,12 +38,12 @@ const SettingsPage = () => {
             const path = await downloadOnDeviceModel(setDownloadProgress);
             setModelPath(path);
             setModelEnabled(true);
-            setMessage(isWebVersion ? "Qwen is ready in this browser. Your chat messages stay on this computer." : "On-device coach is ready. Your prompts stay on this phone.");
+            setMessage(isWebVersion ? "GymTrainerAi is ready in this browser. Your chat messages stay on this computer." : "On-device coach is ready. Your prompts stay on this phone.");
         }
         catch (error) {
             setModelEnabled(false);
             setOnDeviceCoachEnabled(false);
-            setMessage(error instanceof Error ? `Qwen setup failed on this device: ${error.message}. The built-in offline coach still works.` : "Qwen setup failed on this device. The built-in offline coach still works.");
+            setMessage(error instanceof Error ? `GymTrainerAi setup failed on this device: ${error.message}. The built-in offline coach still works.` : "GymTrainerAi setup failed on this device. The built-in offline coach still works.");
         }
         finally {
             setDownloadProgress(null);
@@ -56,25 +56,36 @@ const SettingsPage = () => {
                 await getInitializedModelPath();
         }
         catch (error) {
-            setMessage(error instanceof Error ? `Qwen could not start here: ${error.message}. The built-in offline coach remains available.` : "Qwen could not start here. The built-in offline coach remains available.");
+            setMessage(error instanceof Error ? `GymTrainerAi could not start here: ${error.message}. The built-in offline coach remains available.` : "GymTrainerAi could not start here. The built-in offline coach remains available.");
             return;
         }
         setOnDeviceCoachEnabled(next);
         setModelEnabled(next);
     };
     const exportBackup = () => {
-        const blob = new Blob([JSON.stringify(createLocalBackup(), null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `levelup-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        link.click();
-        URL.revokeObjectURL(url);
-        setMessage("Backup downloaded to this device.");
+        try {
+            const blob = new Blob([JSON.stringify(createLocalBackup(), null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `levelup-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+            setMessage("Backup downloaded to this device.");
+        }
+        catch (error) {
+            setMessage(error instanceof Error ? error.message : "Could not create this backup.");
+        }
     };
     const importBackup = async (file) => {
         if (!file)
             return;
+        if (file.size > 10 * 1024 * 1024) {
+            setMessage("This backup is larger than 10 MB and cannot be imported safely.");
+            if (inputRef.current)
+                inputRef.current.value = "";
+            return;
+        }
         if (!window.confirm("Importing a backup replaces the app’s local data on this device. Continue?")) {
             if (inputRef.current)
                 inputRef.current.value = "";
@@ -93,7 +104,7 @@ const SettingsPage = () => {
                 inputRef.current.value = "";
         }
     };
-    return (<main className="mx-auto max-w-xl space-y-5 px-4 pb-28 pt-6">
+    return (<main className="mx-auto max-w-xl space-y-5 px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <button onClick={() => navigate("/profile")} className="flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft size={16}/> Profile</button>
       <header>
         <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary">Preferences</p>
@@ -128,19 +139,19 @@ const SettingsPage = () => {
             <h2 className="text-sm font-semibold">Optional on-device coach</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {isAndroid
-            ? "Qwen3 0.6B LiteRT (~347 MB) is included in this APK. Preparing it copies the bundled model into this phone’s app cache; no internet is needed after installation. CPU inference may use around 1 GB of memory, so some lower-memory phones may fall back."
+            ? "GymTrainerAi LiteRT (~347 MB) is included in this APK. Preparing it copies the bundled model into this phone’s app cache; no internet is needed after installation. CPU inference may use around 1 GB of memory, so some lower-memory phones may fall back."
             : isWebVersion
-                ? `Use Qwen3 0.6B in this browser with WebGPU. The first setup downloads about ${WEB_QWEN_DOWNLOAD_MB} MB of quantized model files and caches them in this browser. Prompts stay on this computer; only model files are fetched online. WebGPU and extra system memory are required, so some mobile browsers cannot run it.`
-                : "Download Qwen3 0.6B LiteRT (~347 MB) to use a local language model on this phone. Setup needs internet once; no account or hosted inference is used."} Each installation has its own model and settings. The built-in offline coach remains available on every supported device.
+                ? `Use GymTrainerAi in this browser with WebGPU. The first setup downloads about ${WEB_QWEN_DOWNLOAD_MB} MB of quantized model files and caches them in this browser. Prompts stay on this computer; only model files are fetched online. WebGPU and extra system memory are required, so some mobile browsers cannot run it.`
+                : "Download GymTrainerAi LiteRT (~347 MB) to use a local language model on this phone. Setup needs internet once; no account or hosted inference is used."} Each installation has its own model and settings. The built-in offline coach remains available on every supported device.
             </p>
           </div>
         </div>
-        {(profile?.age || 18) < 18 ? (<p className="rounded-lg bg-secondary/50 p-3 text-xs text-muted-foreground">The on-device language model is available for adult profiles only. The family-friendly offline coach remains available.</p>) : !Capacitor.isNativePlatform() && !isWebVersion ? (<p className="rounded-lg bg-secondary/50 p-3 text-xs text-muted-foreground">On-device Qwen is unavailable on this platform. The offline coach remains available.</p>) : modelPath ? (<>
-            <p className="text-[10px] text-muted-foreground">{modelEnabled ? "Qwen is selected here; the app verifies it when you send a coach message." : isWebVersion ? "Qwen was set up in this browser. It is not shared with other browsers or devices." : "Qwen setup is saved on this phone. It is not shared with other installs."}</p>
-            <button onClick={() => void toggleModel()} className="min-h-11 w-full rounded-xl bg-secondary px-4 text-sm font-medium">{modelEnabled ? "Use built-in offline coach" : isWebVersion ? "Enable Qwen for this browser" : "Enable Qwen on this phone"}</button>
+        {(profile?.age || 18) < 18 ? (<p className="rounded-lg bg-secondary/50 p-3 text-xs text-muted-foreground">The on-device language model is available for adult profiles only. The family-friendly offline coach remains available.</p>) : !Capacitor.isNativePlatform() && !isWebVersion ? (<p className="rounded-lg bg-secondary/50 p-3 text-xs text-muted-foreground">On-device GymTrainerAi is unavailable on this platform. The offline coach remains available.</p>) : modelPath ? (<>
+            <p className="text-[10px] text-muted-foreground">{modelEnabled ? "GymTrainerAi is selected here; the app verifies it when you send a coach message." : isWebVersion ? "GymTrainerAi was set up in this browser. It is not shared with other browsers or devices." : "GymTrainerAi setup is saved on this phone. It is not shared with other installs."}</p>
+            <button onClick={() => void toggleModel()} className="min-h-11 w-full rounded-xl bg-secondary px-4 text-sm font-medium">{modelEnabled ? "Use built-in offline coach" : isWebVersion ? "Enable GymTrainerAi for this browser" : "Enable GymTrainerAi on this phone"}</button>
             <p className="text-[10px] text-muted-foreground">{isWebVersion ? "Model files stay in this browser cache; clearing site data removes them." : "The bundled model stays in the APK; each install initializes its own local copy."}</p>
           </>) : (<button onClick={() => void downloadModel()} disabled={downloadProgress !== null} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60">
-            <Download size={15}/>{downloadProgress !== null ? isAndroid ? "Preparing bundled Qwen…" : `Downloading ${Math.round(downloadProgress)}%` : isAndroid ? "Prepare Qwen on this phone · 347 MB" : isWebVersion ? `Download Qwen for web · ~${WEB_QWEN_DOWNLOAD_MB} MB` : "Download model · 347 MB"}
+            <Download size={15}/>{downloadProgress !== null ? isAndroid ? "Preparing bundled GymTrainerAi…" : `Downloading ${Math.round(downloadProgress)}%` : isAndroid ? "Prepare GymTrainerAi on this phone · 347 MB" : isWebVersion ? `Download GymTrainerAi for web · ~${WEB_QWEN_DOWNLOAD_MB} MB` : "Download model · 347 MB"}
           </button>)}
         {downloadProgress !== null && <progress className="h-2 w-full accent-primary" value={downloadProgress} max={100}/>}
       </section>

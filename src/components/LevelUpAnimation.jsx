@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import { useXP } from "@/contexts/XPContext";
 import { Zap, Trophy } from "lucide-react";
 const LevelUpAnimation = () => {
-    const xp = useXP();
     const [showLevelUp, setShowLevelUp] = useState(false);
     const [displayLevel, setDisplayLevel] = useState(0);
     useEffect(() => {
