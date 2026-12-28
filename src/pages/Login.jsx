@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowRight, Dumbbell, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
 
 const Login = () => {
     const auth = useAuth();
@@ -16,6 +17,35 @@ const Login = () => {
     const [notice, setNotice] = useState("");
 
     const minPasswordLen = isCloud ? 6 : 4;
+
+    const handleForgotPassword = async () => {
+        const trimmedEmail = email.trim();
+        if (!trimmedEmail || !trimmedEmail.includes("@")) {
+            setError("Enter your email address above first, then tap Forgot password.");
+            setNotice("");
+            return;
+        }
+        if (!supabase) {
+            setNotice("Password reset is only needed for cloud accounts. In offline mode you can skip login.");
+            return;
+        }
+        setBusy(true);
+        setError("");
+        setNotice("");
+        try {
+            const { error: resetError } = await supabase.auth.resetPasswordForEmail(trimmedEmail);
+            if (resetError)
+                setError(resetError.message || "Could not send password reset email.");
+            else
+                setNotice("Password reset link sent! Check your email inbox.");
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : "Could not send password reset email.");
+        }
+        finally {
+            setBusy(false);
+        }
+    };
 
     const submit = async event => {
         event.preventDefault();
@@ -95,6 +125,14 @@ const Login = () => {
                 </button>
               </span>
             </label>
+
+            {mode === "login" && isCloud && (
+              <div className="flex justify-end">
+                <button type="button" onClick={handleForgotPassword} disabled={busy} className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-60">
+                  Forgot password?
+                </button>
+              </div>
+            )}
 
             {error && <p role="alert" className="rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-xs text-destructive">{error}</p>}
             {notice && <p role="status" className="rounded-lg border border-primary/25 bg-primary/10 p-3 text-xs text-foreground">{notice}</p>}

@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/malaviyaprince07/leveling/releases/download/v1.0.3/app-debug.apk">
-    <img alt="Download APK v1.0.3" src="https://img.shields.io/badge/Download-Android%20APK%20v1.0.3%20(104.7%20MB)-15803d?style=for-the-badge&logo=android&logoColor=white" />
+  <a href="https://github.com/malaviyaprince07/leveling/releases/download/v1.2.0/app-debug.apk">
+    <img alt="Download APK v1.2.0" src="https://img.shields.io/badge/Download-Android%20APK%20v1.2.0-15803d?style=for-the-badge&logo=android&logoColor=white" />
   </a>
 </p>
 
@@ -27,7 +27,15 @@
 ## Highlights
 
 - **100% Free — No Paywalls, No Ads:** Every feature is unlocked for every user out of the box.
-- **Offline-First + Free Cloud Sync:** Works completely offline in airplane mode using local SQLite (via Pyodide) + IndexedDB. When connected, **Supabase Auth & PostgreSQL (with Row-Level Security)** syncs user accounts, `profiles`, `workouts`, `food_logs`, and `body_stats`.
+- **Offline-First + Full Free Cloud Sync:** Works completely offline in airplane mode using local SQLite (via Pyodide) + IndexedDB. When connected, **Supabase Auth & PostgreSQL (with Row-Level Security)** syncs user accounts, `profiles`, `workouts`, `food_logs` (push + pull), and `body_stats`, plus **Forgot / Reset Password**.
+- **129 Unique Exercises & 40 Workout Templates (Gym, Home, Yoga & Traditional Indian):**
+  - **Traditional Indian Yoga (Beginner → Advanced):** Surya Namaskar (all 12 classic steps), Sukhasana, Tadasana, Vrikshasana, Trikonasana, Downward Dog, Cobra, Child's Pose, Butterfly, Warrior I & II, Bow, Pigeon, Crow, Wheel, and Restorative Period & Pelvis Yoga
+  - **Pranayama (Breathwork):** Anulom Vilom / Nadi Shodhana, Bhramari, Ujjayi, Kapalabhati, Sheetali
+  - **Indian Akhara / Desi Vyayam:** Dand, Baithak, Sapate, Hanuman Dand
+  - **Western Home & Gym:** Calisthenics, Pilates, Mobility, HIIT, Glute Bridges, Clamshells, Split Squats, and classic strength lifts
+- **Real-Image-First Exercise Guide:** Prioritizes bundled studio imagery (`public/images/guides/`), includes **Watch YouTube tutorial** & **View real step photos** links on all 129 movements, **Inhale / Exhale / Steady breath** cues on every step, and a fast offline **2D / 3D View** orbit toggle.
+- **Compact Home `Days / Week / Month` Graph:** Clean summary bar graph of Protein, Carbs, Intake (kcal), Workouts & Cardio with a **View details** toggle (keeps Home uncluttered).
+- **Private On-Device Period & Recovery Mode (Opt-In):** Strictly local (`localStorage`, never uploaded). When enabled, marks period days as gentle **Rest & Restorative Yoga** days across Home, Train, and the AI Coach.
 - **Built for real gym sessions:**
   - Live **Rest Timer** (`60s` / `90s` / `120s` + vibration feedback)
   - Automatic **Screen Wake Lock** during active workouts

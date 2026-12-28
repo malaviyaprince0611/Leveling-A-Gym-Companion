@@ -1,4 +1,5 @@
-import { bodyStatsHistoryDB } from "@/lib/localDatabase";
+import { bodyStatsHistoryDB, nutritionLogDB } from "@/lib/localDatabase";
+import { getNutritionEntries } from "@/lib/foodDatabase";
 import { getWorkoutHistory, saveWorkoutLog } from "@/lib/workoutUtils";
 import { supabase } from "@/lib/supabase";
 
@@ -72,15 +73,17 @@ export async function pushBodyStatToCloud(userId, stat) {
     }
 }
 
-/** Pull workouts & body stats from Supabase into local storage (non-destructive merge). */
+/** Pull workouts, food logs & body stats from Supabase into local storage (non-destructive merge). */
 export async function pullUserCloudData(userId) {
     if (!supabase || !userId)
-        return { pulled: false, workouts: 0, bodyStats: 0 };
+        return { pulled: false, workouts: 0, foodLogs: 0, bodyStats: 0 };
     let pulledWorkouts = 0;
+    let pulledFoods = 0;
     let pulledStats = 0;
     try {
-        const [workoutsRes, statsRes] = await Promise.all([
+        const [workoutsRes, foodsRes, statsRes] = await Promise.all([
             supabase.from("workouts").select("*").eq("user_id", userId).order("logged_at", { ascending: true }).limit(200),
+            supabase.from("food_logs").select("*").eq("user_id", userId).order("created_at", { ascending: true }).limit(300),
             supabase.from("body_stats").select("*").eq("user_id", userId).order("recorded_date", { ascending: true }).limit(365),
         ]);
 
@@ -102,6 +105,27 @@ export async function pullUserCloudData(userId) {
             }
         }
 
+        if (Array.isArray(foodsRes.data) && foodsRes.data.length > 0) {
+            const localKeys = new Set(getNutritionEntries().map(item => `${item.date}|${item.name}|${item.meal || ""}|${Math.round(Number(item.calories) || 0)}`));
+            for (const row of foodsRes.data) {
+                const key = `${row.log_date}|${row.name}|${row.meal || ""}|${Math.round(Number(row.calories) || 0)}`;
+                if (!localKeys.has(key)) {
+                    nutritionLogDB.add({
+                        id: row.id,
+                        name: row.name,
+                        meal: row.meal || "Lunch",
+                        date: row.log_date,
+                        calories: Number(row.calories) || 0,
+                        protein: Number(row.protein_g) || 0,
+                        carbs: Number(row.carbs_g) || 0,
+                        fat: Number(row.fat_g) || 0,
+                    });
+                    localKeys.add(key);
+                    pulledFoods += 1;
+                }
+            }
+        }
+
         if (Array.isArray(statsRes.data) && statsRes.data.length > 0) {
             const localByDate = new Set(bodyStatsHistoryDB.getAll().map(item => String(item.date || "")));
             for (const row of statsRes.data) {
@@ -115,9 +139,9 @@ export async function pullUserCloudData(userId) {
                 }
             }
         }
-        return { pulled: true, workouts: pulledWorkouts, bodyStats: pulledStats };
+        return { pulled: true, workouts: pulledWorkouts, foodLogs: pulledFoods, bodyStats: pulledStats };
     }
     catch {
-        return { pulled: false, workouts: pulledWorkouts, bodyStats: pulledStats };
+        return { pulled: false, workouts: pulledWorkouts, foodLogs: pulledFoods, bodyStats: pulledStats };
     }
 }

@@ -91,7 +91,7 @@ const Profile = () => {
 
       <button type="button" onClick={() => { auth.logout(); navigate("/login"); }} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium text-muted-foreground hover:text-foreground"><LogOut size={15}/> Sign out / Switch account</button>
 
-      <p className="text-[10px] leading-relaxed text-muted-foreground">This prototype stores your profile and activity on this device. There is no shared account or cloud sync.</p>
+      <p className="text-[10px] leading-relaxed text-muted-foreground">Offline-first on this device. When signed in, your profile, workouts, food logs, and body stats sync securely with Supabase (RLS). Period recovery dates stay strictly on-device.</p>
     </main>);
 };
 export default Profile;

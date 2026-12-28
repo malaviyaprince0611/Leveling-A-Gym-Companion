@@ -112,7 +112,7 @@ const Onboarding = () => {
 
         {message && <p role="alert" className="rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-xs text-destructive">{message}</p>}
         <button onClick={finishSetup} className="min-h-12 w-full rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90">Show me my first workout</button>
-        <p className="text-center text-[10px] text-muted-foreground">Your profile stays on this device in this prototype. No workout or body measurement is sent to a server.</p>
+        <p className="text-center text-[10px] text-muted-foreground">Offline-first on this device. Optional Supabase cloud sync is used only if you sign in.</p>
       </div>
     </main>);
 };
